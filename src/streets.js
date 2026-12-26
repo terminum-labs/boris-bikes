@@ -6,10 +6,15 @@ class Grid { constructor(c = C) { this.c = c; this.m = new Map(); } cell(x, z) {
   add(v, x1, z1, x2, z2) { const c = this.c; for (let i = Math.floor(Math.min(x1, x2) / c); i <= Math.floor(Math.max(x1, x2) / c); i++) for (let j = Math.floor(Math.min(z1, z2) / c); j <= Math.floor(Math.max(z1, z2) / c); j++) { const k = key(i, j); let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push(v); } }
   drop(v, x1, z1, x2, z2) { const c = this.c; for (let i = Math.floor(x1 / c); i <= Math.floor(x2 / c); i++) for (let j = Math.floor(z1 / c); j <= Math.floor(z2 / c); j++) { const a = this.m.get(key(i, j)), k = a ? a.indexOf(v) : -1; if (k >= 0) a.splice(k, 1); } }
   tight() { for (const [k, a] of this.m) this.m.set(k, a.slice()); }
+  /** For lists of numbers: counts them on. */
+  *count(by) { let n = 0; if (by) for (const a of this.m.values()) { for (let i = 0; i < a.length; i++) a[i] += by; if (++n % 4000 === 0) yield; } }
+  /** Takes in another grid of squares of the same size and uses it up. */
+  join(o) { for (const [k, a] of o.m) { const q = this.m.get(k); if (q) for (const v of a) q.push(v); else this.m.set(k, a); } }
   near(x, z, r) { const c = this.c, L = [], i1 = Math.floor((x + r) / c), j0 = Math.floor((z - r) / c), j1 = Math.floor((z + r) / c); for (let i = Math.floor((x - r) / c); i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = this.m.get(key(i, j)); if (a) for (let k = 0; k < a.length; k++) L.push(a[k]); } return L; } }
 export { Grid };
 
-const join = (a, b) => { const o = new a.constructor(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+/** Two lists of numbers as one. */
+export const join = (a, b) => { const o = new a.constructor(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
 export class Streets {
   constructor(pack, ground, walls, gp) {
     this.names = pack.head.names; this.hoods = pack.head.hoods; this.nodes = pack.get('nodes'); this.pts = pack.lines('edge'); const E = pack.get('edges'), n = this.n = E.length / 8;
@@ -46,16 +51,24 @@ export class Streets {
   }
   /** The ground of the first piece. */
   get g() { return this.grounds[0]; }
-  /** Takes in the streets of another piece of the map, given as Streets of their own. joins: [its corner, our corner, ...] where the two meet. Streets, corners and names of the piece are numbered on from ours, by the numbers this gives back. */
-  extend(o, joins) { return whole(this.extending(o, joins)); }
-  *extending(o, joins = []) {
-    const e0 = this.n, v0 = this.nodes.length / 2, s0 = this.segs.length, w0 = this.wsegs.length, p0 = this.postData.length, xy0 = this.pts.xy.length / 2, had = new Map(this.names.map((q, i) => [q, i + 1])), names = this.names.slice(), nm = o.names.map(q => { let i = had.get(q); if (!i) had.set(q, i = names.push(q)); return i; }), name = i => i ? nm[i - 1] : 0, to = new Map(); for (let i = 0; i < joins.length; i += 2) to.set(joins[i], joins[i + 1]); const node = v => to.get(v) ?? v + v0;
-    this.names = names; this.hoods = this.hoods.concat(o.hoods); this.nodes = join(this.nodes, o.nodes); this.a = join(this.a, o.a.map(node)); this.b = join(this.b, o.b.map(node)); this.name = join(this.name, o.name.map(name)); for (const k of ['rank', 'one', 'w', 'len', 'speed', 'segmentLength']) this[k] = join(this[k], o[k]);
-    const at = join(this.pts.at, o.pts.at.subarray(1).map(i => i + xy0)), xy = join(this.pts.xy, o.pts.xy); this.pts = { n: at.length - 1, at, xy, of: i => xy.subarray(at[i] * 2, at[i + 1] * 2) };
-    o.adj.forEach((L, v) => { const q = L.map(e => e + e0); if (to.has(v)) { this.adj.push([]); this.adj[to.get(v)].push(...q); } else this.adj.push(q); }); this.n += o.n; yield; let n = 0;
-    for (const [e, ...q] of o.segs) { if (++n % 1500 === 0) yield; this.grid.add(this.segs.length, q[0], q[1], q[2], q[3]); this.segs.push([e + e0, ...q]); } for (const [q, ...p] of o.wsegs) { if (++n % 1500 === 0) yield; this.wgrid.add(this.wsegs.length, ...p); this.wsegs.push([name(q), ...p]); }
-    for (let i = 0; i < o.ns; i++) { if (i % 3000 === 0) yield; this.wall(...o.side(i)); } for (let i = 0; i < o.postData.length; i += 3) { if (i % 9000 === 0) yield; this.post(o.postData[i], o.postData[i + 1], o.postData[i + 2]); } for (const [e, L] of o.sig) this.sig.set(e + e0, L);
-    this.grounds.push(...o.grounds); this.rasters.clear(); return { e: e0, v: v0, seg: s0, wseg: w0, post: p0, name };
+  /** The slow part of extend(o): numbers the squares of another piece of the map on from ours and puts the walls and posts of both in one list. It may be done ahead. If something is added here afterwards, like the posts of a barrier, extend does it again. */
+  *ready(o) {
+    const to = [this.segs.length, this.wsegs.length, this.ns, this.postData.length], was = o.counted || [0, 0, 0, 0]; if (o.counted && to.every((v, i) => v === was[i])) return; o.counted = to; for (const [i, k] of ['grid', 'wgrid', 'solid', 'posts'].entries()) yield* o[k].count(to[i] - was[i]);
+    o.both = [join(this.sw.subarray(0, this.ns * 4), o.sw)]; yield; o.both.push(this.postData.concat(o.postData));
+  }
+  /** The streets of both once those of another piece of the map are taken in, worked out beside ours, which stay as they are: for what follows from all of them (parking.js, road/paint.js) and for extend(). joins: [its corner, our corner, ...] where the two meet. Streets, corners and names of the piece are numbered on from ours. It does not know yet what is near or solid there. */
+  *joined(o, joins = []) {
+    const e0 = this.n, v0 = this.nodes.length / 2, xy0 = this.pts.xy.length / 2, to = new Map(); for (let i = 0; i < joins.length; i += 2) { if (!o.adj[joins[i]] || !this.adj[joins[i + 1]]) throw new Error(`no corner ${joins[i]} there or ${joins[i + 1]} here to join`); to.set(joins[i], joins[i + 1]); }
+    const had = new Map(this.names.map((q, i) => [q, i + 1])), names = this.names.slice(), nm = o.names.map(q => { let i = had.get(q); if (!i) had.set(q, i = names.push(q)); return i; }), name = i => i ? nm[i - 1] : 0, node = v => to.get(v) ?? v + v0; yield;
+    const all = Object.assign(Object.create(this), { n: e0 + o.n, names, hoods: this.hoods.concat(o.hoods), nodes: join(this.nodes, o.nodes), a: join(this.a, o.a.map(node)), b: join(this.b, o.b.map(node)), name: join(this.name, o.name.map(name)) }); for (const k of ['rank', 'one', 'w', 'len', 'speed', 'segmentLength']) all[k] = join(this[k], o[k]); yield;
+    const at = join(this.pts.at, o.pts.at.subarray(1).map(i => i + xy0)), xy = join(this.pts.xy, o.pts.xy); all.pts = { n: at.length - 1, at, xy, of: i => xy.subarray(at[i] * 2, at[i + 1] * 2) }; yield;
+    all.adj = this.adj.slice(); o.adj.forEach((L, v) => { const own = L.map(e => e + e0), q = to.get(v); if (q === undefined) all.adj.push(own); else { all.adj.push([]); all.adj[q] = all.adj[q].concat(own); } }); yield;
+    all.sig = new Map(this.sig); for (const [e, L] of o.sig) all.sig.set(e + e0, L); all.segs = this.segs.concat(o.segs.map(g => { const q = g.slice(); q[0] += e0; return q; })); yield; all.wsegs = this.wsegs.concat(o.wsegs.map(g => { const q = g.slice(); q[0] = name(q[0]); return q; })); return all;
+  }
+  /** Takes in the streets of another piece of the map, given as Streets of their own, all at once. all: what joined() made of them. The squares of the piece become ours, so it cannot be used afterwards. */
+  extend(o, joins, all = whole(this.joined(o, joins))) {
+    whole(this.ready(o)); Object.assign(this, all); [this.sw, this.postData] = o.both; this.ns += o.ns; for (const k of ['grid', 'wgrid', 'solid', 'posts']) this[k].join(o[k]);
+    this.grounds.push(...o.grounds); for (const k of this.rasters.keys()) if (o.grounds.some(q => q.tiles.has(k))) this.rasters.delete(k);
   }
   along(e, x, z) { const p = this.pts.of(e); let s = 0, best = 0, bd = 1e9; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, L = this.segmentLength[this.pts.at[e] - e + k] || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = s + t * L; } s += L; } return best; }
   at(e, s, o = {}) {

@@ -1,6 +1,6 @@
-// Thousands of shapes never move, and are not worked out again in every frame. On low graphics the ground, which lies in squares of 512 m, also skips the squares far away as a whole.
+// Thousands of shapes never move, and are not worked out again in every frame. The ground lies in squares of 512 m, and the squares far away are skipped as a whole.
 import * as THREE from 'three';
-const Q = 512, SEEN = 1500, still = () => {}; let cells = null, last = null;
+const Q = 512, SEEN = 2500 /* no pixel changes, not even through the longest lens */, LOW = 1500, still = () => {}; let cells = null, last = null;
 /** Gathers the shapes of the ground by squares. */
 function squares(ground) {
   const by = new Map(), sphere = new THREE.Sphere();
@@ -51,16 +51,16 @@ export function settleDown(scene, ground, groups, see = still) {
   };
   for (const g of [ground, ...groups]) placed(g);
 }
-/** Another piece of the map has been built. */
-export function settleMore(ground, groups) { for (const g of [ground, ...groups]) g.updateMatrixWorld(true); cells.push(...squares(ground)); last = null; for (const g of [ground, ...groups]) placed(g); }
+/** Another piece of the map has been built: settles it, and gives back what puts it with the rest. */
+export function settleMore(ground, groups) { const all = [ground, ...groups]; for (const g of all) g.updateMatrixWorld(true); const own = squares(ground); for (const g of all) placed(g); return () => { cells.push(...own); last = null; }; }
 /** What is added later is placed once. */
 function placed(g) { g.matrixAutoUpdate = false; g.updateMatrixWorld = still; const add = g.add; g.add = function (...L) { add.apply(this, L); for (const o of L) o.updateMatrixWorld(true); return this; }; }
 export function look(x, y, z, low) {
-  const limit = low && y < 25;
-  if (!cells || last && last.limit === limit && (!limit || Math.abs(last.x - x) + Math.abs(last.z - z) < 20)) return;
+  const limit = y > 25 ? Infinity : low ? LOW : SEEN;
+  if (!cells || last && last.limit === limit && (limit === Infinity || Math.abs(last.x - x) + Math.abs(last.z - z) < 20)) return;
   last = { x, z, limit };
   for (const { userData: cell } of cells) {
-    const near = !limit || Math.hypot(cell.at[0] - x, cell.at[1] - z) < SEEN;
+    const near = Math.hypot(cell.at[0] - x, cell.at[1] - z) < limit;
     if (cell.near === near) continue;
     cell.near = near;
     for (const [batch, i] of cell.tiles) batch.setVisibleAt(i, near);

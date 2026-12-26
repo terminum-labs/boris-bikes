@@ -4,12 +4,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { zip } from './zip.mjs';
+import { UNREAD, zip } from './zip.mjs';
 import { gunzipSync } from 'node:zlib';
-import { readPack } from '../src/data.js';
+import { readPack, readRows } from '../src/data.js';
 import { Streets } from '../src/streets.js';
 import { pack } from './pack.mjs';
 import { openLists } from '../src/road/open.js';
+import { Props } from '../src/props.js';
+import { BOXES, CUTS, RIDE } from '../src/outline.js';
+import { inside } from '../world/live.mjs';
+import { place } from '../src/data.js';
 
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const dirs = fs.readdirSync('dist').filter(n => n.startsWith('data-'));
@@ -19,13 +23,23 @@ assert.ok(pieces.includes('east/'));
 for (const name of ['', ...pieces].flatMap(at => ['ground', 'buildings', 'streets'].map(n => at + n))) {
   const source = pack(name), path = `dist/${dirs[0]}/${name}.z`;
   const built = readPack(gunzipSync(fs.readFileSync(path)), path);
+  for (const key of UNREAD) delete source.head.sections[key];
   for (const [key, section] of Object.entries(built.head.sections)) {
-    section.length = 3; // discard the packing metadata
     assert.ok(bytes(source.get(key)).equals(bytes(built.get(key))), name + ': ' + key);
+    section.length = 3; // discard the packing metadata
+    section[1] = source.head.sections[key][1]; // those after one that was left out have moved up
   }
   assert.deepEqual(built.head, source.head);
   console.log(name, Object.keys(source.head.sections).length, 'sections match');
 }
+
+// The outlines the game, its horizon and the live roads go by are those the maps were cut to.
+const area = at => pack(at + 'ground').head.area.map(p => p.join()), corners = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+assert.deepEqual(Object.keys(BOXES).map(id => id + '/').sort(), [...pieces].sort());
+for (const [id, boxes] of Object.entries(BOXES)) for (const p of boxes.flatMap(corners)) assert.ok(area(id + '/').includes(p.join()), `${id}: corner ${p}`);
+for (const p of [[RIDE[2], RIDE[1]], [RIDE[0], RIDE[3]], [CUTS[0][2], CUTS[0][1]], [CUTS[0][2], CUTS[0][3]], [CUTS[1][2], CUTS[1][1]]]) assert.ok(area('').includes(p.join()), `centre: corner ${p}`);
+for (const at of ['', ...pieces]) for (const p of pack(at + 'ground').head.area) assert.ok(inside(place(...p).reverse()), 'world/live.mjs leaves out ' + p);
+console.log('outlines match');
 
 // Every street shares one length table. Check both ends of each edge and
 // the bends in between, independent of how the table is indexed.
@@ -55,6 +69,34 @@ for (const at of ['', ...pieces]) {
 }
 console.log('greenery rows match');
 
+// The lists of what stands in the streets are packed like the map.
+for (const name of ['', ...pieces].flatMap(at => [at + 'layout', at + 'open'])) {
+  const path = `dist/${dirs[0]}/${name}.z`, built = readRows(new Uint8Array(gunzipSync(fs.readFileSync(path))), path);
+  let lists = 0;
+  const text = JSON.stringify(built, (k, v) => v instanceof Uint8Array ? (lists++, bytes(v).toString('base64')) : v);
+  assert.ok(lists > 2 && text === JSON.stringify(JSON.parse(fs.readFileSync(`public/data/${name}.json`))), name);
+}
+console.log('lists match');
+
+// What stands in the streets: reading a layout and packing it again gives the same
+// file, and nothing lies further from the streets of its piece than a dead end does.
+for (const at of ['', ...pieces]) {
+  const file = JSON.parse(fs.readFileSync(`public/data/${at}layout.json`)), L = Props.unpack(file), [x0, z0, x1, z1] = pack(at + 'ground').head.bounds;
+  const again = JSON.parse(JSON.stringify(Props.pack(L, file.at)));
+  if (!file.at) delete again.at;
+  assert.deepEqual(again, file);
+  const { docks, rows, things, ...lists } = L;
+  for (const [kind, list] of Object.entries({ ...lists, ...things })) for (const q of list) if (q) assert.ok(Math.max(x0 - q.x, q.x - x1, z0 - q.z, q.z - z1) < 100, `${at}${kind} at ${q.x}, ${q.z}`);
+}
+assert.throws(() => Props.pack({ docks: [], things: { bin: [{ x: 9000, z: 0, yaw: 0 }] } }, [-4800, -3000]), /does not fit/);
+// Just before the corner a place has the same bits as nothing, all but its turning.
+for (const yaw of [0, 1, 65535 / 65536 * 6.283185]) {
+  const [q, none] = Props.unpack(Props.pack({ docks: [], things: { bin: [{ x: -4800.01, z: -3000.01, yaw }, null] } })).things.bin;
+  assert.ok(q && Math.hypot(q.x + 4800.01, q.z + 3000.01) < .001 && Math.abs(q.yaw - yaw) < 2e-4, `a place turned by ${yaw}`);
+  assert.equal(none, null);
+}
+console.log('layouts match');
+
 // Off-grid coordinates normally keep their float bits. A subnormal whose
 // bits look like a grid integer forces the entire section back to raw deltas.
 const dir = fs.mkdtempSync(join(tmpdir(), 'london-map-'));
@@ -71,6 +113,20 @@ try {
     const result = readPack(gunzipSync(fs.readFileSync(join(dir, 'test.z'))));
     assert.equal(!!result.head.sections.nodes[4], end !== 1);
     assert.deepEqual(bytes(result.get('nodes')), bytes(raw));
+  }
+  // A kerb off the grid keeps its bits: that section is then packed like the others.
+  const whole = Buffer.concat(JSON.parse(fs.readFileSync('public/data/east/ground.json')).map(s => Buffer.from(s, 'base64'))), ground = readPack(new Uint8Array(whole)), kerbs = ground.get('kerb.xy');
+  for (const off of [2 ** -9 * 1.5, 0]) {
+    const i = kerbs.indexOf(3072), was = kerbs[i];
+    assert.ok(i >= 0);
+    kerbs[i] = was + off;
+    fs.writeFileSync(join(dir, 'test.json'), JSON.stringify([bytes(new Uint8Array(kerbs.buffer)).toString('base64')]));
+    await zip(dir);
+    const result = readPack(gunzipSync(fs.readFileSync(join(dir, 'test.z'))));
+    assert.ok(bytes(kerbs).equals(bytes(result.get('kerb.xy'))), 'a kerb at ' + kerbs[i]);
+    assert.equal(result.head.sections.v[3], 'again');
+    assert.equal(result.head.sections['kerb.xy'][3], off ? 2 : 'again');
+    kerbs[i] = was;
   }
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

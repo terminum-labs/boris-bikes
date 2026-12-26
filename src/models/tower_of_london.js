@@ -259,7 +259,7 @@ export function build(k, detail) {
     ragMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex(c1, true), bumpMap: tex(c2), bumpScale: 2.2, roughness: .93 }); ragMat.name = 'ragstone'; // floodlit after dark, the White Tower brightest
     ragMat.onBeforeCompile = (q, R) => { base.onBeforeCompile(q, R); q.fragmentShader = q.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ vec2 d = kP.xz - vec2(-13., 2.5); float keep = step(length(d), 27.) * step(abs(d.x), 24.), pool = .55 + .45 * sin((kP.x + kP.z) * .5) * sin((kP.x - kP.z) * .47); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .54) * uNight * step(abs(kN.y), .8) * mix(.34 * pool * exp(-kP.y * .11), .62 * (.55 + .45 * exp(-kP.y * .05)), keep); }'); }; ragMat.customProgramCacheKey = () => 'rag2' + base.customProgramCacheKey();
   }
-  for (const g of S.dress || []) g.attributes.uv.array.fill(.5); for (const s in S) if (s === 'rag' || s === 'white' || s === 'dress') { extra.push({ geo: k.merge(S[s].map(g => g.index ? g.toNonIndexed() : g)), mat: ragMat }); } else (parts[s] ??= []).push(...S[s]);
+  for (const g of S.dress || []) g.attributes.uv.array.fill(.5); for (const s in S) if (s === 'rag' || s === 'white' || s === 'dress') { extra.push({ geo: k.merge(S[s].map(g => g.index ? g.toNonIndexed() : g)), mat: ragMat }); } else (parts[s] ??= []).push(...S[s]); S = null; // the flag's animate() would keep all 10,000 of them
   if (extra.length > 1) { const g = k.merge(extra.map(e => e.geo)); extra.length = 0; extra.push({ geo: g, mat: ragMat }); }
 
   // ---------- lettering and the Union Flag

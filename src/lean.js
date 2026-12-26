@@ -39,10 +39,13 @@ export function shedAll(root) {
     if (o.isBatchedMesh && index?.onUploadCallback === releaseArray) index.onUpload(function () { this.array = new this.array.constructor(0); });
   });
 }
-let flat;
+let flat, stage;
 /** Sends shapes to the graphics card now, in one invisible draw, so that loading never holds all of them at once. */
 export function send(renderer, scene, camera, roots) {
-  const T = new THREE.WebGLRenderTarget(1, 1), t = renderer.getRenderTarget(), s = renderer.shadowMap.autoUpdate, vis = [], cull = [], keep = scene.children.map(o => [o, o.visible]); flat ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  for (const o of scene.children) if (!roots.includes(o)) o.visible = false; for (const r of roots) { shedAll(r); r.traverse(o => { vis.push([o, o.visible]); o.visible = true; if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); }
-  renderer.shadowMap.autoUpdate = false; scene.overrideMaterial = flat; try { renderer.setRenderTarget(T); renderer.render(scene, camera); } finally { scene.overrideMaterial = null; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = s; for (const o of cull) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; for (const [o, v] of keep) o.visible = v; T.dispose(); }
+  const T = new THREE.WebGLRenderTarget(1, 1), t = renderer.getRenderTarget(), s = renderer.shadowMap.autoUpdate, vis = [], cull = []; flat ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); stage ??= Object.assign(new THREE.Scene(), { overrideMaterial: flat, matrixWorldAutoUpdate: false });
+  for (const r of roots) { shedAll(r); r.traverse(o => { vis.push([o, o.visible]); o.visible = true; if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); }
+  renderer.shadowMap.autoUpdate = false; stage.fog = scene.fog; /* or the material is compiled once more without it */ stage.children = roots; try { renderer.setRenderTarget(T); renderer.render(stage, camera); } finally { stage.children = []; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = s; for (const o of cull) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; T.dispose(); }
 }
+const bytes = o => { let n = o.instanceMatrix?.array.byteLength || 0; for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) n += (a?.data || a)?.array?.byteLength || 0; return n; };
+/** The same for all that hangs under root, about a megabyte at a time. */
+export function* sending(renderer, scene, camera, root) { const all = []; root.traverse(o => { if (o.geometry) all.push(o); }); let L = [], n = 0; for (const o of all) { L.push(o); if ((n += bytes(o)) < 1e6) continue; send(renderer, scene, camera, L); L = []; n = 0; yield; } if (L.length) send(renderer, scene, camera, L); }

@@ -3,9 +3,9 @@
 import { wallSurface } from './facade/surface.js';
 import * as THREE from 'three';
 import { hash, clamp } from './data.js';
-import { SIGN } from './textures.js';
+import { SIGN, makeSigns } from './textures.js';
 import { wallMat } from './facade/shader.js';
-import { Survey } from './facade/survey.js';
+import { surveyed } from './facade/survey.js';
 import { district, material, era, grand, MATS } from './facade/place.js';
 import { Front, Records, H as KIT, finish } from './facade/layout.js';
 import { Relief } from './facade/relief.js';
@@ -111,10 +111,12 @@ for (const k in PAL) PAL[k] = PAL[k].map(h => parseInt(h.slice(1), 16));
 function roadGrid(sp) { // centrelines, so walls that stand across a street can be opened into archways
   const g = new Grid(), E = sp.get('edges'), L = sp.lines('edge'), segs = []; for (let e = 0; e < L.n; e++) { const p = L.of(e); for (let k = 0; k < p.length / 2 - 1; k++) { const x1 = p[k * 2], z1 = p[k * 2 + 1], dx = p[k * 2 + 2] - x1, dz = p[k * 2 + 3] - z1, l = Math.hypot(dx, dz); if (l < 1e-3) continue; g.add(segs.length, x1, z1, x1 + dx, z1 + dz); segs.push([e, x1, z1, dx, dz, l, E[e * 8 + 5] / 10]); } } return { g, segs };
 }
-export function buildBuildings(pack, sp, T, signs, scene, tick, skip, over = false) { T.wall ??= wallSurface(); let undo = null;
+/** Pubs and theatres carry their own names; every piece of the map has a sheet of its own for them. */
+export const signsOf = (bp, sp) => { const use = bp.get('use'), nm = bp.get('name'); return makeSigns([...new Set([...use].map((u, i) => u >= 2 && nm[i] ? sp.head.names[nm[i] - 1] : null).filter(Boolean))]); };
+export function buildBuildings(pack, sp, T, signs, scene, tick, skip, plan) { T.wall ??= wallSurface(); let undo = null;
   const streets = sp.head; let roads = roadGrid(sp);
   const ring = pack.lines('ring'), rings = pack.get('rings'), G = Object.fromEntries(['h', 'mh', 'rh', 'rdir', 'mat', 'col', 'rcol', 'roof', 'use', 'name', 'seed', 'lm'].map(k => [k, pack.get(k)]));
-  const N = G.h.length, tiles = new Map(), frontTex = { value: null }, faces = new Faces(), mat = wallMat(T, signs.tex, frontTex, faces.uniform), group = new THREE.Group(); scene.add(group); const survey = new Survey(pack, sp, over ? G.h : null), twice = survey.hidden(G.h, G.mh, i => !skip?.has(i) && !G.lm[i] && G.mh[i] < 1 && G.mat[i] < 6), records = new Records(), relief = new Relief(scene, T, signs.tex); let plots = 0, styled = {};
+  const N = G.h.length, tiles = new Map(), frontTex = { value: null }, faces = new Faces(), mat = wallMat(T, signs.tex, frontTex, faces.uniform), group = new THREE.Group(); scene.add(group); const { survey, twice } = plan || surveyed(pack, sp, skip), records = new Records(), relief = new Relief(scene, T, signs.tex); let plots = 0, styled = {};
   const B = { W: 0, H: 0, y0: 0, mat: 0, use: 0, lm: 0, gf: 0, sign: 0, seed: 0, r: 0, g: 0, b: 0 }, rgb = c => { let r = c >> 16, g = c >> 8 & 255, b = c & 255; const l = r * .3 + g * .59 + b * .11, mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0, k = sat > .42 ? .42 / sat : 1; B.r = l + (r - l) * k; B.g = l + (g - l) * k; B.b = l + (b - l) * k; };
   const walls = []; // for collision: x1,z1,x2,z2
   const wall = (o, x1, z1, x2, z2, y0, y1a, y1b) => { // from point 1 to point 2; outside is on its right in x,z
@@ -245,18 +247,18 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip, over = fal
   }
   const swall2 = (o, x1, z1, x2, z2, top) => { const L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, hi = Math.min(5.8, top - .5); let at = 0; const seg = (a, b, lo) => { if (b - a > .05) wall(o, x1 + ux * a, z1 + uz * a, x1 + ux * b, z1 + uz * b, lo, top, top); }; for (const [a, b] of openingsIn(x1, z1, x2, z2)) { seg(at, a, 0); seg(Math.max(at, a), b, hi < 3 ? 0 : hi); at = Math.max(at, b); } seg(at, L, 0); };
   /** Part of a long front, from a to b metres. */
-  function part(f, a, b, p, first, last) { const Q = [], p0 = f.at(a + 1e-4); Q.push(p0.x, p0.z); for (let i = 1; i < f.S.length - 1; i++) if (f.S[i] > a + .05 && f.S[i] < b - .05) Q.push(f.pts[i * 2], f.pts[i * 2 + 1]); const p1 = f.at(b - 1e-4); Q.push(p1.x, p1.z); const g = new Front(p, new Float32Array(Q), f.H, { y0: f.y0, e: f.e, pave: f.pave, street: f.street, rank: f.rank, main: f.main, joinL: first ? f.joinL : 0, joinR: last ? f.joinR : 0, partOf: f.W }); if (f.gaps) g.gaps = f.gaps.map(([u, v]) => [u - a, v - a]).filter(([u, v]) => v > 0 && u < g.W); return g; }
+  function part(f, a, b, p, first, last) { const Q = [], p0 = f.at(a + 1e-4); Q.push(p0.x, p0.z); for (let i = 1; i < f.S.length - 1; i++) if (f.S[i] > a + .05 && f.S[i] < b - .05) Q.push(f.pts[i * 2], f.pts[i * 2 + 1]); const p1 = f.at(b - 1e-4); Q.push(p1.x, p1.z); const g = new Front(p, new Float32Array(Q), f.H, { y0: f.y0, e: f.e, pave: f.pave, street: f.street, rank: f.rank, main: f.main, joinL: first ? f.joinL : 0, joinR: last ? f.joinR : 0 }); if (f.gaps) g.gaps = f.gaps.map(([u, v]) => [u - a, v - a]).filter(([u, v]) => v > 0 && u < g.W); return g; }
   /** Writes one front: its record for the shader, its wall, and a note for the mouldings. */
   function front(o, f) {
     let q; try { q = finish(f.plot.style.layout(f, KIT), f); if (!(q.floors.length && q.floors.every(v => v.h > 0))) throw new Error('a floor has no height'); } catch (e) { f.plot = { ...f.plot, style: PLAIN }; q = finish(PLAIN.layout(f, KIT), f); if (!oops.has(e.message)) { oops.add(e.message); console.error('facade style: layout failed: ' + e.message); } } // one bad style must not stop the town
     const L = q, R = records.add(L, f), C = { W: f.W, H: f.H, y0: f.y0, mat: 40, use: 0, lm: 0, gf: 1, sign: R >> 16, seed: R & 65535, r: L.color >> 16, g: L.color >> 8 & 255, b: L.color & 255 }, { pts, S } = f;
     const quad = (x0, z0, x1, z1, u0, u1, lo, nx, nz) => { const hi = f.H, a = o.v(x0, lo, z0, nx, 0, nz, u0, lo, C), b = o.v(x1, lo, z1, nx, 0, nz, u1, lo, C), c = o.v(x0, hi, z0, nx, 0, nz, u0, hi, C), d = o.v(x1, hi, z1, nx, 0, nz, u1, hi, C); o.triangle(a, b, c); o.triangle(b, d, c); };
     for (let i = 1; i < S.length; i++) { const x0 = pts[i * 2 - 2], z0 = pts[i * 2 - 1], x1 = pts[i * 2], z1 = pts[i * 2 + 1], l = S[i] - S[i - 1]; if (l < .01) continue; const tx = (x1 - x0) / l, tz = (z1 - z0) / l, top = Math.min(5.8, f.H - .5), put = (a, b, lo) => { if (b - a > .02) quad(x0 + tx * (a - S[i - 1]), z0 + tz * (a - S[i - 1]), x0 + tx * (b - S[i - 1]), z0 + tz * (b - S[i - 1]), a, b, lo, -tz, tx); }; if (!f.gaps) { put(S[i - 1], S[i], f.y0); continue; } let at = S[i - 1]; for (const [a, b] of f.gaps.sort((p, q) => p[0] - q[0])) { if (b < S[i - 1] || a > S[i]) continue; const A = Math.max(a, S[i - 1]), Z = Math.min(b, S[i]); put(at, A, 0); put(Math.max(at, A), Z, top < 3 ? 0 : top); at = Math.max(at, Z); } put(at, S[i], 0); }
-    if (f.W > .5) relief.add(f); f.plot.main ??= f; f.keep = L.color;
+    if (f.W > .5) relief.add(f);
     // Relief lays out each front again when its cell comes into view.
     return L.bare ?? L.color;
   }
-  let k = 0;
+  let k = 0, end;
   const one = i => {
     if (twice.has(i)) { undo = null; return; } const r0 = rings[i], r1 = rings[i + 1], P = ring.of(r0), n = P.length / 2; let cx = 0, cz = 0; for (let j = 0; j < n; j++) { cx += P[j * 2]; cz += P[j * 2 + 1]; } cx /= n; cz /= n;
     const key = Math.floor(cx / TILE) + ',' + Math.floor(cz / TILE); if (!tiles.has(key)) tiles.set(key, { o: new Buf(faces) }); const { o } = tiles.get(key); undo = skip?.has(i) ? [o, o.n, o.count] : null; // stood in for by a model: keep its walls, not its looks
@@ -309,22 +311,23 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip, over = fal
     const [a, b, c] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-6) return; const s = ny < 0 ? -1 / l : 1 / l; nx *= s; ny *= s; nz *= s; const L = Math.hypot(ux, uz), sl = Math.hypot(vx, vy, vz), id = p.map((q, i) => o.v(q[0], q[1], q[2], nx, ny, nz, i === 1 || (i === 2 && p.length === 4) ? L : 0, i > 1 ? sl : 0, B));
     if (s > 0) { o.triangle(id[0], id[1], id[2]); if (p[3]) o.triangle(id[0], id[2], id[3]); } else { o.triangle(id[0], id[2], id[1]); if (p[3]) o.triangle(id[0], id[3], id[2]); }
   }
-  const flush = () => { let tris = 0; for (const [key, { o }] of tiles) {
+  const flush = function* () { let tris = 0; for (const [key, { o }] of tiles) { yield;
     const g = new THREE.BufferGeometry(), c = o.n, at = (nm, a, s, norm) => g.setAttribute(nm, new THREE.BufferAttribute(a.slice(0, c * s), s, norm)); at('position', o.p, 3); at('normal', o.nr, 4, true); at('aFace', o.face, 1); g.setIndex(new THREE.BufferAttribute(o.ix.subarray(0, o.count), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); tris += o.count / 3;
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = key; group.add(mesh); tiles.delete(key); // its long working lists go before the next is copied out
-  } tiles.clear(); faces.finish(); scene.userData.roofs = sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; frontTex.value = drop(t); relief.records = records.n; records.a = null; roads = survey.b = survey.r = null; return tris; };
+  } tiles.clear(); faces.finish(); yield; const roofs = yield* sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; frontTex.value = drop(t); relief.records = records.n; records.a = null; roads = survey.b = survey.r = null; return { tris, roofs }; };
   // The early geometry upload uses a flat material. Send the wall textures
   // separately so the CPU copies can go before the landmarks are built.
+  const dispose = () => { frontTex.value?.dispose(); faces.uniform.value?.dispose(); signs.tex.dispose(); mat.dispose(); };
   function uploadTextures(renderer) {
     renderer.initTexture(signs.tex);
     renderer.initTexture(faces.uniform.value);
     renderer.initTexture(frontTex.value);
   }
-  return { group, mat, walls, uploadTextures, get surface() { return T.wall; }, count: N, twice: [twice.size, survey.lifted], relief, styled, get plots() { return plots; }, update(x, z, high, ms) { return relief.update(x, z, high, ms); }, step(ms) { const t = performance.now(); while (k < N && performance.now() - t < ms) { one(k++); if (undo) { undo[0].n = undo[1]; undo[0].count = undo[2]; undo = null; } } tick?.(k / N); if (k >= N) { this.tris = flush(); return true; } return false; } };
+  return { group, mat, walls, uploadTextures, dispose, get surface() { return T.wall; }, count: N, twice: [twice.size, survey.lifted], relief, styled, get plots() { return plots; }, update(x, z, high, ms) { return relief.update(x, z, high, ms); }, step(ms) { const t = performance.now(); while (k < N && performance.now() - t < ms) { one(k++); if (undo) { undo[0].n = undo[1]; undo[0].count = undo[2]; undo = null; } } tick?.(k / N); if (k < N) return false; end ??= flush(); let r; do r = end.next(); while (!r.done && performance.now() - t < ms); if (r.done) Object.assign(this, r.value); return r.done; } };
 }
 /** Roof things by tile of 512 m, biggest first, so that far tiles can draw only the start of their list. */
-function sortBits(b) { const T = new Map(), S = 512; for (let i = 0; i < b.length; i += 9) { const k = Math.floor(b[i + 1] / S) + ',' + Math.floor(b[i + 3] / S); if (!T.has(k)) T.set(k, []); T.get(k).push(i); }
-  return [...T].map(([k, L]) => { const [x, z] = k.split(',').map(v => (+v + .5) * S), size = i => b[i + 5] * Math.max(b[i + 6], b[i + 7]) * (b[i] === 11 ? .4 : 1); L.sort((p, q) => size(q) - size(p)); const a = new Float32Array(L.length * 4), c = new Uint16Array(L.length * 4); L.forEach((i, j) => { a[j * 4] = b[i + 1] - x; a[j * 4 + 1] = b[i + 2]; a[j * 4 + 2] = b[i + 3] - z; a[j * 4 + 3] = b[i + 4]; c[j * 4] = b[i + 5] * 10; c[j * 4 + 1] = Math.round(b[i + 6] * 10); c[j * 4 + 2] = Math.round(b[i + 7] * 10); c[j * 4 + 3] = b[i] * 1000 + Math.floor(Math.min(.998, b[i + 8]) * 1000); }); return { a, b: c, x, z, size: S }; }); }
+function* sortBits(b) { const T = new Map(), S = 512; for (let i = 0; i < b.length; i += 9) { if (i % 90000 === 0) yield; const k = Math.floor(b[i + 1] / S) + ',' + Math.floor(b[i + 3] / S); if (!T.has(k)) T.set(k, []); T.get(k).push(i); }
+  const out = []; for (const [k, L] of T) { yield; const [x, z] = k.split(',').map(v => (+v + .5) * S), size = i => b[i + 5] * Math.max(b[i + 6], b[i + 7]) * (b[i] === 11 ? .4 : 1); L.sort((p, q) => size(q) - size(p)); const a = new Float32Array(L.length * 4), c = new Uint16Array(L.length * 4); L.forEach((i, j) => { a[j * 4] = b[i + 1] - x; a[j * 4 + 1] = b[i + 2]; a[j * 4 + 2] = b[i + 3] - z; a[j * 4 + 3] = b[i + 4]; c[j * 4] = b[i + 5] * 10; c[j * 4 + 1] = Math.round(b[i + 6] * 10); c[j * 4 + 2] = Math.round(b[i + 7] * 10); c[j * 4 + 3] = b[i] * 1000 + Math.floor(Math.min(.998, b[i + 8]) * 1000); }); out.push({ a, b: c, x, z, size: S }); } return out; }
 const convex = p => { let s = 0; for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4], c = p[(i + 2) % 4], k = (b[0] - a[0]) * (c[2] - b[2]) - (b[2] - a[2]) * (c[0] - b[0]); if (k > 1e-6) { if (s < 0) return false; s = 1; } else if (k < -1e-6) { if (s > 0) return false; s = -1; } } return true; };
 function clip(p, f) { const o = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], x = f(a), y = f(b); if (x >= 0) o.push(a); if ((x >= 0) !== (y >= 0)) { const t = x / (x - y); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return o; }
 export function inside(P, n, x, z) { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const zi = P[i * 2 + 1], zj = P[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (P[j * 2] - P[i * 2]) * (z - zi) / (zj - zi) + P[i * 2]) c = !c; } return c; }

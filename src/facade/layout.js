@@ -26,7 +26,7 @@ export const H = {
 
 export class Front {
   /** pts: [x, z, x, z, ...] along the wall, left to right as seen from the street. */
-  constructor(plot, pts, H0, o) { this.plot = plot; pts = this.pts = Array.from(pts); const n = pts.length / 2, S = this.S = [0]; for (let i = 1; i < n; i++) S[i] = Math.fround(S[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1])); this.W = S[n - 1]; this.H = H0; this.y0 = 0; this.main = true; this.pave = 99; this.street = ''; this.rank = 9; this.e = -1; this.joinL = this.joinR = 0; this.seed = plot.seed; this.gaps = null; Object.assign(this, o); }
+  constructor(plot, pts, H0, o) { this.plot = plot; const n = pts.length / 2, S = this.S = new Array(n); S[0] = 0; this.pts = new Array(n * 2); /* made to measure: a list that grows keeps room for 16 more, for 290,000 fronts */ for (let i = 0; i < n * 2; i++) this.pts[i] = pts[i]; for (let i = 1; i < n; i++) S[i] = Math.fround(S[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1])); this.W = S[n - 1]; this.H = H0; this.y0 = 0; this.main = true; this.pave = 99; this.street = ''; this.rank = 9; this.e = -1; this.joinL = this.joinR = 0; this.seed = plot.seed; this.gaps = null; Object.assign(this, o); }
   /** World place and direction at x metres from the left. */
   at(x, o = {}) { const { S, pts } = this, n = S.length; let i = 1; while (i < n - 1 && x > S[i]) i++; const L = S[i] - S[i - 1] || 1, tx = (pts[i * 2] - pts[i * 2 - 2]) / L, tz = (pts[i * 2 + 1] - pts[i * 2 - 1]) / L, d = x - S[i - 1]; o.x = pts[i * 2 - 2] + tx * d; o.z = pts[i * 2 - 1] + tz * d; o.tx = tx; o.tz = tz; o.nx = -tz; o.nz = tx; o.i = i; return o; }
   /** Whether something w metres wide, its middle at x, reaches into the mouth of a passage. */

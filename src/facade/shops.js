@@ -32,9 +32,10 @@ export const WORN = /* glsl */`
 vec3 shopRoom(); vec3 over();
 vec3 worn(vec3 c, float y, vec4 n, float k) { float lo = smoothstep(.95, .05, y); c *= 1. - .3 * smoothstep(.4, .75, n.g) * (.4 + lo); c = mix(c, vec3(.075, .066, .055), (.55 * smoothstep(.42, .0, y + (n.r - .5) * .4) + .1 * lo) * (.6 + .6 * n.b)); float ch = smoothstep(.0, .035, n.a * .62 + n.b * .38 - .745 + .1 * lo + .03 * k); return mix(c, dot(c, vec3(.3, .6, .1)) > .2 ? vec3(.2, .16, .12) : mix(c * 2.2 + .02, vec3(.2, .185, .16), lo), ch * .7); }
 /** How one pixel of a shop's name looks. v: where in the cell; e: slant of the view along the letters, for their thickness. Returns the cover of the face; side: of the edge of the letter; shade: its shadow on the board */
+vec2 sheet(sampler2D t) { vec2 s = vec2(textureSize(t, 0)); return s * 4096. / s.x; }
 float letter(sampler2D t, float ix, vec2 v, vec2 e, float raised, out float side, out float shade) {
-  vec2 c0 = vec2(mod(ix, 8.), floor(ix / 8.)) * vec2(512., 48.), q = vec2(v.x * 508. + 2., (1. - v.y) * 46. + 1.), lo = c0 + 1., hi = c0 + vec2(511., 47.); float face = texture2D(t, clamp(c0 + q + e, lo, hi) / vec2(4096., 5120.)).r; side = shade = 0.;
-  if (raised > .5) { side = max(texture2D(t, clamp(c0 + q + e * .5, lo, hi) / vec2(4096., 5120.)).r, texture2D(t, clamp(c0 + q, lo, hi) / vec2(4096., 5120.)).r); shade = max(texture2D(t, clamp(c0 + q + vec2(-1.2, -2.6), lo, hi) / vec2(4096., 5120.), 1.).r, side); } return face; }`;
+  vec2 c0 = vec2(mod(ix, 8.), floor(ix / 8.)) * vec2(512., 48.), q = vec2(v.x * 508. + 2., (1. - v.y) * 46. + 1.), lo = c0 + 1., hi = c0 + vec2(511., 47.); float face = texture2D(t, clamp(c0 + q + e, lo, hi) / sheet(t)).r; side = shade = 0.;
+  if (raised > .5) { side = max(texture2D(t, clamp(c0 + q + e * .5, lo, hi) / sheet(t)).r, texture2D(t, clamp(c0 + q, lo, hi) / sheet(t)).r); shade = max(texture2D(t, clamp(c0 + q + vec2(-1.2, -2.6), lo, hi) / sheet(t), 1.).r, side); } return face; }`;
 
 /** A shop's name on its board, near by (relief.js). rK.z: which name + 1024 times the kind of lettering */
 export const BOARD = /* glsl */`
@@ -47,7 +48,7 @@ void board(vec3 base, vec4 nB, vec3 tg, vec3 n) {
   else fCol = mix(fCol, ic, face * (.86 + .14 * smoothstep(.2, .45, nB.a)));
   if (sty == 5.) fCol *= 1. - .75 * uNight * max(face, side);
   if (sty == 2. || sty == 3.) { float l = fract(rU.x * 4.) - .5; fEmis = fCol * vec3(1., .72, .42) * uNight * 1.9 * (.22 + exp(-l * l * 14.)) * (.35 + .8 * rU.y) * ed.x * ed.y; }
-  else if (sty > 4.5) { vec2 c0 = vec2(mod(ix, 8.), floor(ix / 8.)) * vec2(512., 48.); float hz = texture2D(tSign, (c0 + clamp(vec2(rU.x * 508. + 2., (1. - rU.y) * 46. + 1.), vec2(9.), vec2(503., 39.))) / vec2(4096., 5120.), 3.2).r * ed.x * ed.y; vec3 lc = sty > 6.5 ? (mod(ix, 3.) < .5 ? vec3(1., .16, .2) : mod(ix, 3.) < 1.5 ? vec3(1., .5, .16) : vec3(.25, .65, 1.)) : vec3(1., .86, .66); if (sty > 6.5) fCol = mix(fCol, mix(lc, vec3(1.), .4) * .8, face); fEmis = lc * (sty < 5.5 ? hz * (1. - face) * (1. - .7 * side) : face * (sty > 6.5 ? 2.6 : 1.5) + hz * (sty > 6.5 ? .55 : .12)) * (uNight + (sty > 6.5 ? .18 : 0.)); }
+  else if (sty > 4.5) { vec2 c0 = vec2(mod(ix, 8.), floor(ix / 8.)) * vec2(512., 48.); float hz = texture2D(tSign, (c0 + clamp(vec2(rU.x * 508. + 2., (1. - rU.y) * 46. + 1.), vec2(9.), vec2(503., 39.))) / sheet(tSign), 3.2).r * ed.x * ed.y; vec3 lc = sty > 6.5 ? (mod(ix, 3.) < .5 ? vec3(1., .16, .2) : mod(ix, 3.) < 1.5 ? vec3(1., .5, .16) : vec3(.25, .65, 1.)) : vec3(1., .86, .66); if (sty > 6.5) fCol = mix(fCol, mix(lc, vec3(1.), .4) * .8, face); fEmis = lc * (sty < 5.5 ? hz * (1. - face) * (1. - .7 * side) : face * (sty > 6.5 ? 2.6 : 1.5) + hz * (sty > 6.5 ? .55 : .12)) * (uNight + (sty > 6.5 ? .18 : 0.)); }
   else fEmis = ic * face * uNight * .06;
 }
 void lived() { if (abs(rK.x - 11.) < .5 && rW.y < 4.5) { vec3 n = normalize(rN); vec2 p = abs(n.y) > .75 ? rW.xz : vec2(dot(rW, normalize(vec3(n.z, 0., -n.x))), rW.y); vec4 nC = texture2D(tNoise, p / 1.3); fCol = worn(fCol, rW.y, nC, .5); fRough += .25 * nC.g; } }`;

@@ -8,7 +8,7 @@ About 60 to 220 people are out around the rider. There are 26 different bodies, 
 | `public/data/people/<id>.json` | The finished person (about 215 KB): one set of points, three lists of triangles (about 8,200, 1,950 and 340), a colour picture and a relief picture of 512 pixels |
 | `src/people/cast.js` | Who can appear, how fast they walk, what they may carry, and their colours |
 | `src/people/things.js` | Things to hold: umbrella, coffee, phone, bags, stick, camera, pushchair |
-| `src/people/pose.js` | Walking, running, standing, sitting and arm positions (`HOLD`) |
+| `src/people/pose.js` | Walking, running, standing, sitting, cycling (`cycle`, only for the films) and arm positions (`HOLD`) |
 | `src/people/crowd.js` | Loads the files; draws everyone |
 | `src/people.js` | Where people go: pavements, crossings, bus stops, pubs, cafes, benches, friends, the bell |
 | `src/ragdoll/` | People the bike runs into: they stumble, fall and get up. See [RAGDOLL.md](RAGDOLL.md) |

@@ -10,6 +10,7 @@ async function request(url) {
 }
 
 export function fromBase64(s) {
+  if (typeof s !== 'string') return s; // a built copy has the bytes themselves
   if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
   const b = atob(s), a = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);

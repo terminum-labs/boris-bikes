@@ -4,6 +4,7 @@
 // They are drawn again every 24 m or so, which costs well under a millisecond, and the shaders in shade.js read them.
 import * as THREE from 'three';
 import { hash, U } from '../data.js';
+import { join } from '../streets.js';
 
 export const SN = 1024, SM = .5, WN = 1024, WM = .25, REACH = 9, KR = 2.5, FIELD = 4.5; // sizes; how far a street's own paving reaches; how far a kerb is felt
 /** Uniforms shared by the road, the pavements, the kerbs, the paint, the decals and the water. */
@@ -22,10 +23,17 @@ export function styles(S) { // what each street is made of, the same on every vi
   } return out;
 }
 
+/** How far the two ends of every stretch of street run on: at a bend both halves go on until they meet. */
+export function ends(S) {
+  const n = S.segs.length, e0 = new Float32Array(n), e1 = new Float32Array(n), kind = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const a = S.segs[i], b = S.segs[i + 1]; if (!i || S.segs[i - 1][0] !== a[0]) kind[i] |= 1; if (!b || b[0] !== a[0]) { kind[i] |= 2; continue; } const ax = (a[3] - a[1]) / a[5], az = (a[4] - a[2]) / a[5], bx = (b[3] - b[1]) / b[5], bz = (b[4] - b[2]) / b[5], t = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) / 2, k = Math.min(5, Math.tan(Math.min(1.2, t)) * (S.w[a[0]] / 2 + REACH)) + .02; e1[i] = k; e0[i + 1] = k; }
+  return { e0, e1, kind };
+}
+
 const topDown = 'gl_Position = vec4((w - uAt) / uHalf, z, 1.);';
 export class RoadMap {
   constructor(renderer, streets, gp, style, extra) {
-    this.r = renderer; this.s = streets; this.style = style; this.extra = extra; this.tiles = new Map(); this.T = gp.head.tile; this.at = [1e9, 1e9]; this.widen(gp);
+    this.r = renderer; this.s = streets; this.style = style; this.extra = extra; this.tiles = new Map(); this.T = gp.head.tile; this.at = [1e9, 1e9]; this.e0 = this.e1 = new Float32Array(0); this.kind = new Uint8Array(0); this.widen(gp, ends(streets));
     this.tick = 0; this.cam = new THREE.Camera();
     const rt = (N, type, filter, depthBuffer) => new THREE.WebGLRenderTarget(N, N, { type, minFilter: filter, magFilter: filter, generateMipmaps: false, depthBuffer }); this.a = rt(SN, THREE.FloatType, THREE.NearestFilter, true); this.b = rt(WN, THREE.UnsignedByteType, THREE.LinearFilter, false);
     const ig = (verts, size, idx, max, names) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute(size === 4 ? 'aQ' : 'position', new THREE.BufferAttribute(new Float32Array(verts), size)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); for (const k of names) { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0; return g; };
@@ -43,12 +51,11 @@ export class RoadMap {
       fragmentShader: 'varying vec2 vW; flat varying vec4 vA, vB; void main() { vec2 d = vA.zw - vA.xy, p = vW - vA.xy; float t = clamp(dot(p, d) / max(dot(d, d), 1e-6), 0., 1.), k = clamp(1. - length(p - d * t) / vB.x, 0., 1.) * vB.z; gl_FragColor = vec4(equal(vec4(vB.y), vec4(0., 1., 2., 3.))) * k; }' });
     this.sa = new THREE.Scene(); this.sb = new THREE.Scene(); for (const [s, g, m] of [[this.sa, this.g, this.m], [this.sb, this.k, this.km]]) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; s.add(q); } R.tStreet.value = this.a.texture; R.tWear.value = this.b.texture;
   }
-  /** Takes in the kerbs of a piece of the map, whose streets this.s has already. */
-  widen(gp) {
+  /** Takes in the kerbs of a piece of the map and the ends of its streets, which this.s has already. */
+  widen(gp, own) {
     const kerb = gp.lines('kerb'); for (const t of gp.head.tiles) { const k = t[0] + ',' + t[1]; if (!this.tiles.has(k)) this.tiles.set(k, []); this.tiles.get(k).push([kerb, t]); }
-    const S = this.s, n = S.segs.length, e0 = this.e0 = new Float32Array(n), e1 = this.e1 = new Float32Array(n), kind = this.kind = new Uint8Array(n); // at a bend both halves run on until they meet
-    for (let i = 0; i < n; i++) { const a = S.segs[i], b = S.segs[i + 1]; if (!i || S.segs[i - 1][0] !== a[0]) kind[i] |= 1; if (!b || b[0] !== a[0]) { kind[i] |= 2; continue; } const ax = (a[3] - a[1]) / a[5], az = (a[4] - a[2]) / a[5], bx = (b[3] - b[1]) / b[5], bz = (b[4] - b[2]) / b[5], t = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) / 2, k = Math.min(5, Math.tan(Math.min(1.2, t)) * (S.w[a[0]] / 2 + REACH)) + .02; e1[i] = k; e0[i + 1] = k; }
-    this.seen = new Uint32Array(n); this.at = [1e9, 1e9];
+    for (const k of ['e0', 'e1', 'kind']) this[k] = join(this[k], own[k]);
+    this.seen = new Uint32Array(this.kind.length); this.at = [1e9, 1e9];
   }
   update(x, z) { if (Math.hypot(x - this.at[0], z - this.at[1]) < 24) return false; this.at = [x, z]; this.draw(Math.round(x / 8) * 8, Math.round(z / 8) * 8); return true; }
   draw(x, z) {

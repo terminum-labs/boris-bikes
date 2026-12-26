@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import { phone } from '../lean.js';
 import { U, clamp, hash } from '../data.js';
-import { rimAt } from '../outline.js';
+import { rimAt, covered } from '../outline.js';
 import { Grid } from '../streets.js';
 import { L } from '../light/chunks.js';
 import { SUN } from '../sky.js';
 import { mat, depthMat, load, G, FAR, LIGHT, NOISE, TINT } from './mat.js';
-const VIEWS = 8, PX = phone ? 128 : 256, COLS = 16, ROWS = 10, SHADE = 178; // pictures per tree, their size, the sheet; how far trees still throw a shadow
+const VIEWS = 8, PX = phone ? 128 : 256, COLS = 16, ROWS = 10, SHADE = 178, SQ = 48, SEE = 113; // pictures per tree, their size, the sheet; how far trees still throw a shadow; plants: the squares they are filed by, how far the largest is drawn
 
 const view = (geo, [s, n]) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setDrawRange(s, n); g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox; return g; };
 export class Copies { // one InstancedMesh with a tint, a reach and a wind phase for each copy
@@ -53,18 +53,33 @@ farMat.onBeforeCompile = s => {
       reflectedLight.directDiffuse = greenLight(diffuseColor.rgb * mix(.42, .78, clamp(gN.a * 1.1, 0., 1.)) * mix(.8, 1., leafy), normal, normalize(vViewPosition), .5 * leafy, gN.a, 0., -vViewPosition, normal);`).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '').replace('#include <aomap_fragment>', '');
 }; farMat.customProgramCacheKey = () => 'green-far';
 
+/** Everything green that is not a tree: 390,000 in the centre. They stay rows of numbers, and only those in the squares round the rider become objects. */
+export class Plants {
+  constructor(n) { this.a = new Float32Array(n * 8); this.kind = new Array(n); this.next = new Int32Array(n); this.last = new Map(); this.n = 0; }
+  key(i, j) { return i * 65536 + j; }
+  add(kind, x, y, z, yaw, sx, sy, tint, phase) { const i = this.n++, k = this.key(Math.floor(x / SQ), Math.floor(z / SQ)); this.a.set([x, y, z, yaw, sx, sy, tint, phase], i * 8); this.kind[i] = kind; this.next[i] = this.last.get(k) ?? -1; this.last.set(k, i); }
+  row(i) { const [x, y, z, yaw, sx, sy, tint, phase] = this.a.subarray(i * 8, i * 8 + 8); return { x, y, z, yaw, sx, sy, tint, phase, kind: this.kind[i] }; }
+  /** Those of one square, in the order they were planted. */
+  at(k) { const L = []; for (let i = this.last.get(k) ?? -1; i >= 0; i = this.next[i]) L.push(this.row(i)); return L.reverse(); }
+  has(id) { return this.kind.some(k => k.id === id); }
+  of(id) { const L = []; for (let i = 0; i < this.n; i++) if (this.kind[i].id === id) L.push(this.row(i)); return L; }
+}
+
+/** Flat pictures do not bear a rider closer than 45 m. */
+const close = (x, z) => rimAt(x, z) > -45;
 export class Forest {
-  constructor(scene) { this.scene = scene; this.kinds = []; this.by = new Map(); this.items = []; this.last = null; }
+  constructor(scene) { this.scene = scene; this.kinds = []; this.by = new Map(); this.items = []; this.plants = []; this.near = new Map(); this.last = null; }
   /** Grows the shapes of one model file. Returns its kinds, one for each variant. */
   add(id, mod) { if (this.by.has(id)) return this.by.get(id); const g = mod.green, L = []; for (let v = 0; v < (g.variants || 1); v++) { const k = new Kind(this.scene, id, v, g.make(v), g); if (g.pic) { k.row = this.rows = (this.rows ?? -1) + 1; } this.kinds.push(k); L.push(k); } this.by.set(id, L); return L; }
-  /** list: {x, y, z, yaw, sx, sy, tint 0..1, phase 0..1, kind: Kind} */
-  plant(list) { this.items = list; const near = this.grid = new Grid(48); for (const o of list) near.add(o, o.x, o.z, o.x, o.z); const T = list.filter(o => o.kind.o.pic), n = T.length, P = new Float32Array(n * 4), Q = new Float32Array(n * 4), R = new Float32Array(n * 3); T.forEach((o, i) => { P.set([o.x, o.y, o.z, o.yaw], i * 4); Q.set([o.sx, o.sy, o.kind.row, o.tint], i * 4); R.set([o.kind.size ?? 20, o.kind.geo.userData.crown?.r ?? 4, 0], i * 3); }); this.T = T;
-    const m = this.far = this.sheet(P, Q, R, n); this.quad = m.geometry; }
-  /** Trees of another piece of the map, planted after bake(). */
-  *more(list) { let n = 0; for (const o of list) { this.items.push(o); this.grid.add(o, o.x, o.z, o.x, o.z); if (++n % 2000 === 0) yield; } const T = list.filter(o => o.kind.o.pic); this.sheet(new Float32Array(T.flatMap(o => [o.x, o.y, o.z, o.yaw])), new Float32Array(T.flatMap(o => [o.sx, o.sy, o.kind.row, o.tint])), new Float32Array(T.flatMap(o => [o.kind.size ?? 20, o.kind.geo.userData.crown?.r ?? 4, 0])), T.length); this.last = null; }
+  /** list: the trees, {x, y, z, yaw, sx, sy, tint 0..1, phase 0..1, kind: Kind}; plants: Plants */
+  plant(list, plants) { this.items = list; this.plants.push(plants); const near = this.grid = new Grid(48); for (const o of list) near.add(o, o.x, o.z, o.x, o.z); const T = list.slice(), n = T.length, P = new Float32Array(n * 4), Q = new Float32Array(n * 4), R = new Float32Array(n * 3); T.forEach((o, i) => { P.set([o.x, o.y, o.z, o.yaw], i * 4); Q.set([o.sx, o.sy, o.kind.row, o.tint], i * 4); R.set([o.kind.size ?? 20, o.kind.geo.userData.crown?.r ?? 4, 0], i * 3); }); this.T = T;
+    const m = this.far = this.sheet(P, Q, R, n); this.scene.add(m); this.quad = m.geometry; }
+  /** Trees and plants of another piece of the map, planted after bake(), in a scene of its own: gives back what widen() takes in. */
+  *apart(list, plants, scene) { const grid = new Grid(48); let n = 0; for (const o of list) { grid.add(o, o.x, o.z, o.x, o.z); if (++n % 2000 === 0) yield; } const T = list; scene.add(this.sheet(new Float32Array(T.flatMap(o => [o.x, o.y, o.z, o.yaw])), new Float32Array(T.flatMap(o => [o.sx, o.sy, o.kind.row, o.tint])), new Float32Array(T.flatMap(o => [o.kind.size ?? 20, o.kind.geo.userData.crown?.r ?? 4, 0])), T.length)); return { list, grid, plants }; }
+  widen({ list, grid, plants }) { this.plants.push(plants); for (const o of list) this.items.push(o); this.grid.join(grid); this.last = null; }
   /** All far trees in one draw. */
   sheet(P, Q, R, n) {
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('aQ', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(R, 3)); g.instanceCount = n; const m = new THREE.Mesh(g, farMat); m.name = 'green:far'; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 1; this.scene.add(m); return m; }
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('aQ', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(R, 3)); g.instanceCount = n; const m = new THREE.Mesh(g, farMat); m.name = 'green:far'; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 1; return m; }
   /** Photographs every kind of tree. Called once, while the loading screen is up. */
   bake(r) {
     const K = this.kinds.filter(k => k.o.pic); if (!K.length || pic.tC.value) return; const was = r.getRenderTarget(), auto = r.autoClear, tone = r.toneMapping, col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(), sh = r.shadowMap.enabled; r.autoClear = false; r.shadowMap.enabled = false; r.setClearColor(0, 0);
@@ -78,20 +93,27 @@ export class Forest {
   }
   /** Beyond the edge of the map horizon.js stands every tree as a round lump, which is right from the air and looks like a row of green balls from the saddle. Near the edge, and only from the street, the same trees get our pictures instead. */
   beyond(x, z, moved, high) {
-    const H = this.scene.userData.horizon; if (!H?.done || !pic.tC.value) return; const E = this.edge ??= new Map();
+    const H = this.scene.userData.horizon; if (!H?.done || !pic.tC.value) return; const E = this.edge ??= new Map(); if (this.covered !== covered) { this.covered = covered; for (const m of E.values()) this.thin(m); }
     let made = 0; if (moved) for (const o of H.tiles) { const q = o.userData; if (q.kind !== 'tree' || q.far) continue; const on = !high && Math.max(0, Math.hypot(q.x - x, q.z - z) - q.r) < 500; let m = E.get(o); if (on && !m) { if (made++) { this.wait = 59; continue; } m = this.lumps(o); E.set(o, m); } /* one square a frame, or the ride would hitch */ if (m) m.visible = on; }
     if (!high) for (const [o, m] of E) if (m.visible) o.visible = false;
   }
   lumps(o) {
     const a = o.geometry.attributes.iA.array, q = o.userData, by = id => this.by.get(id) || [], plane = by('plane_tree'), K = [plane[0], plane[3], by('lime_tree')[0], by('park_tree')[0], by('lime_tree')[0], by('birch_tree')[0]].filter(Boolean), P = [], Q = [], R = [];
-    for (let i = 0; i < a.length; i += 4) { const X = a[i] + q.x, Z = a[i + 2] + q.z, h = hash(Math.round(X * 3), Math.round(Z * 3)); const g = hash(Math.floor(X / 45), Math.floor(Z / 45)), p = .12 + .5 * g * g; if (rimAt(X, Z) > -45 || h > p) continue; /* flat pictures do not bear a rider closer than 45 m */ const k = K[Math.floor(((g * .7 + h / p * .3) % 1) * K.length)], s = clamp(a[i + 3] * 1.5 / (k.geo.userData.crown?.r ?? 5), .55, 1.1); P.push(X, a[i + 1], Z, h * 60); Q.push(s, s * (.9 + g * .25), k.row, h / p); R.push(k.size ?? 20, k.geo.userData.crown?.r ?? 4, 1); }
+    for (let i = 0; i < a.length; i += 4) { const X = a[i] + q.x, Z = a[i + 2] + q.z, h = hash(Math.round(X * 3), Math.round(Z * 3)); const g = hash(Math.floor(X / 45), Math.floor(Z / 45)), p = .12 + .5 * g * g; if (close(X, Z) || h > p) continue; const k = K[Math.floor(((g * .7 + h / p * .3) % 1) * K.length)], s = clamp(a[i + 3] * 1.5 / (k.geo.userData.crown?.r ?? 5), .55, 1.1); P.push(X, a[i + 1], Z, h * 60); Q.push(s, s * (.9 + g * .25), k.row, h / p); R.push(k.size ?? 20, k.geo.userData.crown?.r ?? 4, 1); }
     const g = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'normal']) g.setAttribute(n, this.quad.attributes[n]); g.setIndex(this.quad.index); [['aP', P, 4], ['aQ', Q, 4], ['aR', R, 3]].forEach(([n, d, c]) => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(d), c))); g.instanceCount = P.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q.x, 10, q.z), q.r + 60);
     const m = new THREE.Mesh(g, farMat); m.name = 'green:beyond'; m.receiveShadow = true; m.renderOrder = 1; if (P.length) this.scene.add(m); return m;
+  }
+  /** Part of a square can be ridden now, and has trees of its own. The other pictures move up. Not made anew: all squares share the four corners, and dispose() would take those from the rest. */
+  thin(m) { const g = m.geometry, A = ['aP', 'aQ', 'aR'].map(n => g.attributes[n]), P = A[0].array; let n = 0; for (let i = 0; i < g.instanceCount; i++) if (!close(P[i * 4], P[i * 4 + 2])) { for (const { array, itemSize: k } of A) array.copyWithin(n * k, i * k, i * k + k); n++; } if (n < g.instanceCount) { g.instanceCount = n; for (const a of A) a.needsUpdate = true; } }
+  /** The plants of the squares within r. Those that were near before are the same objects as before. */
+  *round(x, z, r) {
+    const was = this.near, now = this.near = new Map(), i1 = Math.floor((x + r) / SQ), j1 = Math.floor((z + r) / SQ);
+    for (const [q, P] of this.plants.entries()) for (let i = Math.floor((x - r) / SQ); i <= i1; i++) for (let j = Math.floor((z - r) / SQ); j <= j1; j++) { const k = P.key(i, j), id = q + ':' + k, L = was.get(id) ?? P.at(k); now.set(id, L); yield* L; }
   }
   update(x, z, high) {
     G.uEye.value.set(x, z, 0, high ? 1 : 0); G.uFull.value = L.lQ.value.x > 1.5 ? 1 : 0; const sun = this.sun ??= this.scene.children.find(o => o.isDirectionalLight); if (sun) pic.uSun.value.copy(sun.position).sub(sun.target.position).normalize();
     const still = this.last && Math.hypot(this.last[0] - x, this.last[1] - z) < 3 && this.high === high; this.beyond(x, z, !still || (this.wait = (this.wait || 0) + 1) % 60 === 0, high); if (still) return; this.last = [x, z]; this.high = high; for (const k of this.kinds) for (const c of k.all) c.begin();
-    if (!high) { const N = []; for (const o of this.grid.near(x, z, SHADE)) { const d = Math.hypot(o.x - x, o.z - z), k = o.kind; if (k.o.pic) { if (d < FAR.b + FAR.band + 3) { o.d = d; N.push(o); } else if (d < SHADE) k.far.add(o, 1, 0); } else if (d < k.o.see + 3) { o.d = d; N.push(o); } } N.sort((a, b) => a.d - b.d); for (const o of N) { const k = o.kind, t = k.o.pic ? 1 : 0; if (!(o.d < FAR.a + 4 && k.near.add(o, t, k.o.see ?? 0))) k.mid.add(o, t, k.o.see ?? 0); } }
+    if (!high) { const N = []; for (const o of this.grid.near(x, z, SHADE)) { const d = Math.hypot(o.x - x, o.z - z), k = o.kind; if (d < FAR.b + FAR.band + 3) { o.d = d; N.push(o); } else if (d < SHADE) k.far.add(o, 1, 0); } for (const o of this.round(x, z, SEE)) { const d = Math.hypot(o.x - x, o.z - z); if (d < o.kind.o.see + 3 && !this.bare?.(o.x, o.z)) { o.d = d; N.push(o); } } N.sort((a, b) => a.d - b.d); for (const o of N) { const k = o.kind, t = k.o.pic ? 1 : 0; if (!(o.d < FAR.a + 4 && k.near.add(o, t, k.o.see ?? 0))) k.mid.add(o, t, k.o.see ?? 0); } }
     for (const k of this.kinds) for (const c of k.all) c.end();
   }
 }

@@ -12,7 +12,7 @@ export async function troupe(scene, id, items) { const c = await cast(id); if (!
 
 /** cues: [{ kind: 'routemaster', pts, speed, start, color, siren, y }]: each drives its own road, speeds keyed by the shot's time. Entries with `who` are people who act: see moments.js. */
 export class Cues {
-  async load(scene, list = [], height) { this.L = []; this.folk = await new Folk().load(scene, list.filter(q => q.who), height); for (const q of list.filter(q => !q.who)) { const r = new Ride(q.pts, q.speed, height, { start: q.start || 0, flat: 3 }), it = { x: 0, y: 0, z: 0, yaw: 0, color: q.color ?? KINDS.find(k => k.id === q.kind)?.c[0], state: { roll: 0, speed: 0, crank: 0, siren: q.siren ? 1 : 0, brake: 0 }, phase: 0 }; this.L.push({ r, it, k: await troupe(scene, q.kind, [it]), q }); } return this; }
+  async load(scene, list = [], height) { this.L = []; this.folk = new Folk(); await this.folk.load(scene, list.filter(q => q.who), height); for (const q of list.filter(q => !q.who)) { const r = new Ride(q.pts, q.speed, height, { start: q.start || 0, flat: 3 }), it = { x: 0, y: 0, z: 0, yaw: 0, color: q.color ?? KINDS.find(k => k.id === q.kind)?.c[0], state: { roll: 0, speed: 0, crank: 0, siren: q.siren ? 1 : 0, brake: 0 }, phase: 0 }; this.L.push({ r, it, k: await troupe(scene, q.kind, [it]), q }); } return this; }
   set(t) { for (const { r, it, k, q } of this.L) { const p = r.at(t); it.x = p.x; it.y = q.y ?? (q.walk ? p.y : 0); it.z = p.z; it.yaw = p.yaw; if (q.walk) { it.phase = p.s * 4.394 + q.walk; it.state.go = clamp(p.v / 1.1, 0, 1); } it.state.speed = p.v; it.state.roll = p.s / .45; it.state.crank = p.s / 1.05; it.state.brake = r.v(t + .1) < r.v(t) - .02 ? 1 : 0; k?.pose(t, true); } this.folk?.set(t, this.L); }
   /** crowd: [{ at: [x, z], r, n }]: people strolling about a square, where the game's own walkers keep to the pavements. Whoever would meet the lead or the camera stays at home. */
   async crowd(scene, list = [], height, S, len, busy) {
@@ -29,8 +29,8 @@ export class Pigeons {
   clear(scene) { for (const m of this.k?.meshes || []) scene.remove(m); this.k = null; }
 }
 
-/** dress: [['k6', [x, z], yaw degrees, { y, scale, color }], ...] game models placed for a shot. */
-export async function dress(scene, list = []) { const by = new Map(); for (const [id, p, a = 0, o = {}] of list) { if (!by.has(id)) by.set(id, []); by.get(id).push({ x: p[0], y: o.y ?? .12, z: p[1], yaw: a * RAD, state: {}, ...o }); } const out = []; for (const [id, L] of by) { const k = await troupe(scene, id, L); if (k) out.push(k); } return () => { for (const k of out) for (const m of k.meshes) scene.remove(m); }; }
+/** dress: [['k6', [x, z], yaw degrees, { y, scale, color }], ...] game models placed for a shot, and added to out. */
+export async function dress(scene, list = [], out) { const by = new Map(); for (const [id, p, a = 0, o = {}] of list) { if (!by.has(id)) by.set(id, []); by.get(id).push({ x: p[0], y: o.y ?? .12, z: p[1], yaw: a * RAD, state: {}, ...o }); } for (const [id, L] of by) { const k = await troupe(scene, id, L); if (k) out.push(k); } }
 
 /** A bank of cloud between two heights, worked out ray by ray. Seen from above and inside only; it is gone before the roofs. */
 export class Cloud {

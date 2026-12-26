@@ -14,8 +14,7 @@ const JACKET = 4, BOTTOM = 5, EXTRA = 8, US = 14, AS = 20; // their places in SL
 export class Cyclist {
   constructor(o) { this.o = o; }
   async load(scene) {
-    const { who, pal = 0, tone, tall } = this.o, b = this.b = this.taken(await body(who)), n = b.n, F = new Float32Array(n * 2), C = new Float32Array(n * 3), P = palette(who, pal, 0); this.scene = scene;
-    for (const [s, hex] of Object.entries(tone || {})) { const c = new THREE.Color(hex); P[s * 4] = c.r; P[s * 4 + 1] = c.g; P[s * 4 + 2] = c.b; }
+    const { who, pal = 0, tall } = this.o, b = this.b = this.taken(await body(who)), n = b.n, F = new Float32Array(n * 2), C = new Float32Array(n * 3), P = palette(who, pal, 0);
     for (let i = 0; i < n; i++) { F[i * 2] = b.G.uv[i * 2] / 65535; F[i * 2 + 1] = b.G.uv[i * 2 + 1] / 65535; const s = b.G.n[i * 4 + 3]; for (let r = 0; r < 3; r++) C[i * 3 + r] = P[s * 4 + r]; }
     const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(F, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(b.i.slice(0, b.idx[0]), 1));
     const m = this.mesh = new THREE.Mesh(g, b.mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.root = new THREE.Group(); this.root.add(m); scene.add(this.root);
@@ -72,5 +71,4 @@ export class Cyclist {
     c.loose.forEach(([i], k) => { const at = c.weld[k] * 3; for (let e = 0; e < 3; e++) P[i * 3 + e] += D[at + e]; });
   }
   hide() { this.root.visible = this.bike.visible = this.foot.visible = false; }
-  clear() { this.scene.remove(this.root, this.bike, this.foot); this.g.dispose(); }
 }

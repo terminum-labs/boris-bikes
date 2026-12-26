@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { drop, lean, phone, plainColour, releaseArray, shed } from './lean.js';
 import { U, clamp, lerp } from './data.js';
 import { marks } from './horizon-marks.js';
-import { RIDE, CUTS, MORE, rimAt } from './outline.js';
+import { RIDE, CUTS, MORE, cover, edgeNear } from './outline.js';
 
 // ---- two small additions to every lit surface in the game, both switched off at street level (uHz = 0): cloud shadows and haze that turns blue with distance
 // x cloud strength, y aerial haze, z cloud drift in metres, w lamps on
@@ -20,7 +20,7 @@ const HAZE = `float hzD = fogDensity * max(vFogDepth, 0.); vec3 hzF = uHz.y > 0.
   THREE.UniformsLib.fog.uHz = hz; for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms?.fogDensity) THREE.ShaderLib[k].uniforms.uHz = hz; }
 
 const FINE = [-4960, -4760, 9712, 4696], FW = 4864, BOX = [-17000, -16500, 19000, 16500], RIVER = -5.32;
-// the ride area is a rectangle less two corners; TOWN(p) in the shaders and rimAt() here know its outline
+// the ride area is a rectangle less two corners; TOWN(p) in the shaders and edgeNear() here know its outline
 export const TOWN = `\nuniform vec4 uMore[${MORE.length}]; bool more(vec2 p) { for (int i = 0; i < ${MORE.length}; i++) if (p.x > uMore[i].x && p.x < uMore[i].z && p.y > uMore[i].y && p.y < uMore[i].w) return true; return false; }\n#define TOWN(p) (more(p) || (p).x > uR.x && (p).x < uR.z && (p).y > uR.y && (p).y < uR.w && !((p).x < ${CUTS[0][2].toFixed(2)} && (p).y < ${CUTS[0][3].toFixed(2)}) && !((p).x > ${CUTS[1][0].toFixed(2)} && (p).y > ${CUTS[1][1].toFixed(2)}))\n`;
 const v4 = a => new THREE.Vector4(a[0], a[1], 1 / (a[2] - a[0]), 1 / (a[3] - a[1])), srgb = 'vec3 S(float r, float g, float b) { return pow(vec3(r, g, b) / 255., vec3(2.2)); }';
 const HASH = 'float hh(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float hn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1., 0.)), f.x), mix(hh(i + vec2(0., 1.)), hh(i + 1.), f.x), f.y); }';
@@ -31,7 +31,8 @@ const WARM = 'vec3 warm(float k) { return k < 2.5 ? vec3(1., .46, .12) : k < 5.5
 function half(a, w, h, n) { const W = w >> 1, H = h >> 1, o = new Uint8Array(W * H * n), r = w * n; for (let y = 0; y < H; y++) for (let x = 0, i = y * 2 * r, j = y * W * n; x < W; x++, i += n) for (let k = 0; k < n; k++, i++, j++) o[j] = a[i] + a[i + n] + a[i + r] + a[i + r + n] + 2 >> 2; return o; }
 
 export class Horizon {
-  constructor(scene, sky, { renderer, ground, base = './data/' } = {}) {
+  constructor(scene, sky, { renderer, ground, roofs = [], base = './data/' } = {}) {
+    this.roofs = roofs;
     this.scene = scene; this.sky = sky; this.r = renderer; this.base = base; this.queue = []; this.fresh = []; this.tiles = []; this.done = false; this.loaded = new Promise(r => this.ok = r); this.group = new THREE.Group(); this.group.name = 'horizon'; this.air = new THREE.Group(); this.air.visible = false; this.group.add(this.air); scene.add(this.group); scene.userData.horizon = this;
     const tex = (w, h, f, c) => { if (phone) { w >>= 1; h >>= 1; } const t = new THREE.DataTexture(null, w, h, f, THREE.UnsignedByteType); t.colorSpace = c || THREE.NoColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.source.dataReady = false; t.needsUpdate = true; renderer?.initTexture(t); return t; };
     const fh = Math.round((FINE[3] - FINE[1]) / ((FINE[2] - FINE[0]) / FW)), ch = Math.round((BOX[3] - BOX[1]) * 4096 / (BOX[2] - BOX[0])); this.tex = { fine: tex(FW, fh, THREE.RGBAFormat), coarse: tex(4096, ch, THREE.RGBAFormat, THREE.SRGBColorSpace), light: tex(4096, ch, THREE.RedFormat) };
@@ -166,10 +167,7 @@ export class Horizon {
         this.ok(false);
         return;
       }
-      if (m.kind === 'done') {
-        for (const r of this.scene.userData.roofs || []) this.queue.push({ kind: 'bits', ...r });
-        if (lean) this.scene.userData.roofs = null;
-      }
+      if (m.kind === 'done') { this.bits(this.roofs); this.roofs = null; }
       this.queue.push(m);
     };
     const alone = () => { if (own || heard) return; own = true; this.worker?.terminate(); this.worker = null; import('./horizon-worker.js').then(m => m.here(base, get)).catch(e => { console.warn('horizon: ' + e.message); this.ok(false); }); }; // no workers here: the page does it itself
@@ -197,7 +195,9 @@ export class Horizon {
       const n = q.data.length / (q.w * q.h), dst = this.tex[q.kind], rows = Math.min(q.h - (q.y ||= 0), n === 1 ? 480 : 120), all = q.data.subarray(q.y * q.w * n, (q.y + rows) * q.w * n), s = phone ? new THREE.DataTexture(half(all, q.w, rows, n), q.w >> 1, rows >> 1, dst.format, THREE.UnsignedByteType) : new THREE.DataTexture(all, q.w, rows, dst.format, THREE.UnsignedByteType); s.unpackAlignment = 1; dst.unpackAlignment = 1; dst.generateMipmaps = q.y + rows >= q.h; if (s.image.height) this.r.copyTextureToTexture(s, dst, null, new THREE.Vector2(0, phone ? q.y >> 1 : q.y)); s.dispose(); q.y += rows; if (q.y < q.h) return 'more'; q.data = null; }
   }
   /** A piece of the map now stands where the plain houses were. */
-  widen() { this.u.uMore.value = MORE.flat(); this.shotKey = null; this.low = 'new'; }
+  widen(boxes, roofs) { cover(boxes); this.bits(roofs); this.u.uMore.value = MORE.flat(); this.shotKey = this.sunKey = null; this.low = 'new'; }
+  /** What stands on the roofs (buildings.js). */
+  bits(roofs) { for (const r of roofs) this.queue.push({ kind: 'bits', ...r }); }
   /** Photographs the ring from the sun. */
   shoot() {
     const d = this.sky.dir, c = this.scam, x = (FINE[0] + FINE[2]) / 2, z = (FINE[1] + FINE[3]) / 2; c.position.set(x + d.x * 16000, d.y * 16000, z + d.z * 16000); c.up.set(0, 1, 0); c.lookAt(x, 0, z); c.updateMatrixWorld(true); let a = [1e9, 1e9, -1e9, -1e9]; const v = new THREE.Vector3(); for (const X of [FINE[0], FINE[2]]) for (const Z of [FINE[1], FINE[3]]) for (const y of [0, 60]) { v.set(X, y, Z).applyMatrix4(c.matrixWorldInverse); a = [Math.min(a[0], v.x), Math.min(a[1], v.y), Math.max(a[2], v.x), Math.max(a[3], v.y)]; }
@@ -227,7 +227,7 @@ export class Horizon {
   /** Call once a frame, after the sky has followed the camera. */
   update(cam) {
     if (!this.started) { if (performance.now() - this.at > 1500 || this.hurry) this.start(); return; } if (this.queue.length || this.fresh.length) this.take(this.hurry ? 60 : 4);
-    const y = cam.position.y, sky = this.sky, wet = sky.grey || 0, night = U.uNight.value, up = y > 20, X = cam.position.x, Z = cam.position.z, k = clamp((y - 25) / 115, 0, 1), fog = this.scene.fog, rim = !up && rimAt(X, Z) < 700; this.air.visible = (up || rim || this.fresh.length > 0) && !!this.land; if (!up && this.fresh.length) { this.low = 'new'; for (const o of this.air.children) o.visible = this.fresh.includes(o); } /* shown for one frame, so that they reach the graphics card before they are needed */ else if (rim) this.street(X, Z); else if (up && this.low) { this.low = null; for (const o of this.air.children) o.visible = true; }
+    const y = cam.position.y, sky = this.sky, wet = sky.grey || 0, night = U.uNight.value, up = y > 20, X = cam.position.x, Z = cam.position.z, k = clamp((y - 25) / 115, 0, 1), fog = this.scene.fog, rim = !up && edgeNear(X, Z, 700); this.air.visible = (up || rim || this.fresh.length > 0) && !!this.land; if (!up && this.fresh.length) { this.low = 'new'; for (const o of this.air.children) o.visible = this.fresh.includes(o); } /* shown for one frame, so that they reach the graphics card before they are needed */ else if (rim) this.street(X, Z); else if (up && this.low) { this.low = null; for (const o of this.air.children) o.visible = true; }
     HZ[0] = up ? k * (1 - wet) * (1 - night) * (this.clouds ?? .62) : 0; HZ[1] = k; HZ[2] = U.uTime.value * 9; const lamp = clamp((night - .04) / .5, 0, 1); HZ[3] = (this.spill ?? .25) * lamp * clamp((y - 45) / 130, 0, 1); this.u.uLamp.value = lamp * lamp * (3 - 2 * lamp); this.u.uAir.value = clamp((y - 45) / 130, 0, 1); this.u.uPx.value = (this.r?.domElement.height || 1000) / (2 * Math.tan(cam.fov * Math.PI / 360));
     if (up) { // from the air one sees farther: haze lies low, so looking down on it from a height it is thin
       const clear = lerp(.000125, .00033, wet) * (sky.key === 'golden' ? 1.12 : sky.key === 'morning' ? 1.1 : 1) * lerp(1, .36, clamp((y - 300) / 2400, 0, 1)); fog.density = lerp(fog.density, clear, k); this.uFogC.value.copy(fog.color); }

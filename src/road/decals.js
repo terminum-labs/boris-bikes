@@ -11,13 +11,17 @@ const idOf = s => { let h = 7; for (const c of s) h = Math.imul(h, 31) + c.charC
 
 export class Decals {
   constructor(scene, streets, gp, ctx) {
-    this.s = streets; this.scene = scene; this.kinds = new Map(); this.list = []; this.squares = new Map(); this.fixed = new Map(); this.at = [1e9, 1e9]; this.ctx = ctx; this.tiles = new Map(); this.edges = new Map(); this.trees = new Map(); this.widen(gp, ctx.trees); for (const k of KINDS) this.kind(k);
+    this.s = streets; this.scene = scene; this.kinds = new Map(); this.list = []; this.squares = new Map(); this.fixed = new Map(); this.at = [1e9, 1e9]; this.ctx = ctx; this.tiles = new Map(); this.edges = new Map(); this.trees = new Map(); this.widen(gp, ctx.trees, this.streets(streets)); for (const k of KINDS) this.kind(k);
   }
-  /** Takes in the kerbs, trees and streets (from number e0 on) of a piece of the map. */
-  widen(gp, trees, e0 = 0) {
+  /** Which streets lie in which square. */
+  streets(S) { const by = new Map(), o = {}; for (let e = 0; e < S.n; e++) { S.at(e, S.len[e] / 2, o); this.cell(by, o.x, o.z).push(e); } return by; }
+  /** The list of one square. */
+  cell(by, x, z) { const k = Math.floor(x / T) + ',' + Math.floor(z / T); let L = by.get(k); if (!L) by.set(k, L = []); return L; }
+  /** Takes in the kerbs, trees, streets (numbered from e0 on) and marks laid for good of a piece of the map. */
+  widen(gp, trees, edges, e0 = 0, marks = []) {
     const kerb = gp.lines('kerb'); for (const t of gp.head.tiles) { const k = t[0] + ',' + t[1]; if (!this.tiles.has(k)) this.tiles.set(k, []); this.tiles.get(k).push([kerb, t]); }
-    const S = this.s, o = {}; for (let e = e0; e < S.n; e++) { S.at(e, S.len[e] / 2, o); const k = Math.floor(o.x / T) + ',' + Math.floor(o.z / T); if (!this.edges.has(k)) this.edges.set(k, []); this.edges.get(k).push(e); }
-    for (const q of trees || []) { const k = Math.floor(q.x / T) + ',' + Math.floor(q.z / T); if (!this.trees.has(k)) this.trees.set(k, []); this.trees.get(k).push(q); } this.squares.clear(); this.at = [1e9, 1e9];
+    for (const [k, L] of edges) this.edges.set(k, [...(this.edges.get(k) || []), ...L.map(e => e + e0)]); for (const [k, L] of marks) this.fixed.set(k, (this.fixed.get(k) || []).concat(L));
+    for (const q of trees || []) this.cell(this.trees, q.x, q.z).push(q); this.squares.clear(); this.at = [1e9, 1e9];
   }
   /** Adds a kind of decal. Must happen before bake(). */
   kind(k) { const q = { far: 90, order: 1, rough: .85, metal: 0, size: [1, 1], ...k, n: this.list.length, seed: idOf(k.id) }; this.list.push(q); this.kinds.set(k.id, q); return q; }
@@ -33,7 +37,7 @@ export class Decals {
     const m = this.mesh = new THREE.Mesh(q, decalMat(tex(A, true), tex(B, false))); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.matrixAutoUpdate = false; this.scene.add(m); return this;
   }
   /** Lays one decal for good; a square already set out is set out again with it. o: {y, length, width, tilt, wear, seed}. y is the height of the ground there: 0 on the road, KERB on the paving. */
-  add(id, x, z, yaw, o = {}, list) { const k = this.kinds.get(id); if (!k) return; const l = o.length ?? k.size[0], w = o.width ?? k.size[1]; if (!list) { const q = Math.floor(x / T) + ',' + Math.floor(z / T); list = this.fixed.get(q); if (!list) this.fixed.set(q, list = []); this.squares.delete(q); } list.push(...this.pack(k, x, z, yaw, l, w, o)); }
+  add(id, x, z, yaw, o = {}, list) { const k = this.kinds.get(id); if (!k) return; const l = o.length ?? k.size[0], w = o.width ?? k.size[1]; if (!list) { list = this.cell(this.fixed, x, z); this.squares.delete(Math.floor(x / T) + ',' + Math.floor(z / T)); } list.push(...this.pack(k, x, z, yaw, l, w, o)); }
   pack(k, x, z, yaw, l, w, o) { return [x, (o.y ?? 0) + .006, z, yaw, l, w, k.n + (k.paint ? .5 : 0), o.seed ?? 0, k.tile ? Math.round(l / k.tile[0]) || 1 : 1, k.tile ? Math.round(w / k.tile[1]) || 1 : 1, o.tilt ?? 0, o.wear ?? .3]; }
   /** Decides what lies in one square of the map. A few milliseconds at most, once. */
   square(key) {

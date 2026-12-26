@@ -56,7 +56,7 @@ export class Falls {
     this.left = 0;
     this.tiles = new Map();
     this.sides = new Map();
-    this.young = Infinity;
+    this.held = new Set();
     this.movers = new Map();
     this.floor = null;
     this.things = [];
@@ -340,17 +340,21 @@ export class Falls {
     const posts = S.postData; // x, z, radius
     for (const i of S.posts.near(ox + mx, oz + mz, r)) {
       if (this.sides.has(~i)) continue; // walls and posts are both numbered from 0
-      if (i >= this.young && this.lying.some(([x, z]) => Math.hypot(posts[i] - x, posts[i + 1] - z) < posts[i + 2] + 1)) continue; // it would press them into the road
+      if (this.held.has(i)) continue;
       this.sides.set(~i, 1);
       B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, posts[i + 2]) }, pos: [posts[i] - ox, 0.6, posts[i + 1] - oz], motion: 'static', friction: 0.6 }));
     }
     return B;
   }
-  /** Posts came, numbered from young on, or went (live.js), perhaps beside somebody who is down: the ground there is laid afresh before the next step, and what sleeps on it wakes. */
+  /** Posts came, numbered from young on, or went (live.js), perhaps beside somebody who is down: the ground there is laid afresh before the next step, and what sleeps on it wakes. Those that came down on somebody are held back until nobody is down. */
   relay(young) {
     if (!this.floor) return;
-    this.young = young;
-    this.lying = [...this.L.map(F => F.d.com), ...this.things.map(T => T.b.p)].map(p => [p[0] + this.o[0], p[2] + this.o[1]]);
+    const { posts, postData: D } = this.s;
+    for (const p of [...this.L.map(F => F.d.com), ...this.things.map(T => T.b.p)]) {
+      const x = p[0] + this.o[0],
+        z = p[2] + this.o[1];
+      for (const i of posts.near(x, z, 3)) if (i >= young && Math.hypot(D[i] - x, D[i + 1] - z) < D[i + 2] + 1) this.held.add(i); // it would press them into the road
+    }
     for (const L of this.tiles.values()) for (const b of L) this.w.remove(b);
     this.tiles.clear();
     this.sides.clear();
@@ -368,7 +372,7 @@ export class Falls {
     this.sides.clear();
     this.movers.clear();
     this.floor = this.here = null;
-    this.young = Infinity;
+    this.held.clear();
     this.left = 0;
   }
   clear() {

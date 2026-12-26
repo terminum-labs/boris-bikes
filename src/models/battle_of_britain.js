@@ -1,5 +1,6 @@
 // Battle of Britain Monument on the Embankment (origin), and Boadicea's chariot by Westminster Bridge, 206 m to the south.
 // Monument frame: x runs south along the river, +z faces the road. Chariot frame: horses gallop towards +z. Both are turned onto the map at the end.
+import { drop } from '../lean.js';
 const PI = Math.PI, TURN = -(PI / 2 + .13), BOUD = [-22.66, 205.6], BTURN = -(PI / 2 + .085), BZ = -.35;
 const HX = 12.5, HZ = 1.35, SLOPE = .78, GAP = 1.65;              // half length, half width, the walkway's slant and half opening
 const HALF = [[-HX, -HZ], [-HX, HZ], [-1.02, HZ], [-.74, HZ - .34], [-HZ * SLOPE - GAP, -HZ]];   // the northern block seen from above; the southern one is this turned half round
@@ -172,7 +173,7 @@ async function bake(k, S, turns) {
       let nx = -(H[o + j * AW + Math.min(AW - 1, i + 1)] - H[o + j * AW + Math.max(0, i - 1)]) / (2 * PX), ny = -(H[o + Math.min(RH - 1, j + 1) * AW + i] - H[o + Math.max(0, j - 1) * AW + i]) / (2 * PX); const gg = nx * nx + ny * ny, gs = 1 / (1 + Math.sqrt(gg) * .22); nx *= gs; ny *= gs; const l = 1 / Math.sqrt(1 + nx * nx + ny * ny), a = turns[s === 4 && i > AW / 2 ? 5 : s], ca = Math.cos(a), sa = Math.sin(a), X = nx * l, Z = l;
       N[q * 4] = (X * ca + Z * sa) * 127.5 + 127.5; N[q * 4 + 1] = ny * l * 127.5 + 127.5; N[q * 4 + 2] = (Z * ca - X * sa) * 127.5 + 127.5; N[q * 4 + 3] = 255;
       let t = Math.max(0, Math.min(2, 1 + (h - avg) * 20 + ny * l * .1 - Math.min(.8, gg * .09))); const b = t < 1 ? 0 : 1; t -= b; for (let m = 0; m < 3; m++) C[q * 4 + m] = col[b][m] + (col[b + 1][m] - col[b][m]) * t; C[q * 4 + 3] = 255; } }
-  const tex = (d, srgb) => { const t = new T.DataTexture(d, AW, AH, T.RGBAFormat); if (srgb) t.colorSpace = T.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t; }, m = bronzes(k).frieze; m.map = tex(C, true); m.normalMap = tex(N); m.normalMapType = T.ObjectSpaceNormalMap; m.needsUpdate = true; return baked = { H };
+  const tex = (d, srgb) => { const t = new T.DataTexture(d, AW, AH, T.RGBAFormat); if (srgb) t.colorSpace = T.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return drop(t); }, m = bronzes(k).frieze; m.map = tex(C, true); m.normalMap = tex(N); m.normalMapType = T.ObjectSpaceNormalMap; m.needsUpdate = true; return baked = { H };
 }
 
 // ---------- lettering: one sheet for the granite inscriptions, the plaques of names and Boadicea's plinth

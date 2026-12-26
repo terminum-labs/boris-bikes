@@ -34,7 +34,7 @@ export function wallMat(T) {
 /** Draws tBank: the river walls as lines, and a slice at water level through every bridge and pier near the rider. */
 export class Banks {
   constructor(renderer, scene, gp, level, mat) {
-    this.r = renderer; this.scene = scene; this.y = level; this.at = [1e9, 1e9]; this.pts = []; const g = this.edge(gp);
+    this.r = renderer; this.scene = scene; this.y = level; this.at = [1e9, 1e9]; const { g, pts } = this.edge(gp); this.pts = pts;
     const m = this.mat = mat.clone(); m.uniforms = { uAt: W.uBank, uHalf: { value: HALF } }; this.lines = new THREE.Scene(); this.line(g);
     const rt = () => new THREE.WebGLRenderTarget(N, N, { depthBuffer: false, generateMipmaps: false }); this.cut = rt(); this.out = rt(); W.tBank.value = this.out.texture;
     this.cam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, .5, 40); this.cam.rotation.x = -Math.PI / 2; this.cam.layers.set(7); this.flat = new THREE.Camera(); this.white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false, toneMapped: false });
@@ -42,11 +42,11 @@ export class Banks {
       fragmentShader: `varying vec2 u; uniform sampler2D t; uniform vec2 uFlow; float c(vec2 m) { return texture2D(t, vec2(u.x, 1. - u.y) + vec2(m.x, -m.y) / ${(HALF * 2).toFixed(1)}).r; } void main() { float a = 0., b = 0., n = 0.; for (int i = 0; i < 24; i++) { float r = sqrt((float(i) + .5) / 24.) * 2.6, q = float(i) * 2.39996; a += c(vec2(cos(q), sin(q)) * r); } a /= 24.; for (int i = 1; i < 26; i++) { float d = float(i) * 1.5; vec2 s = vec2(-uFlow.y, uFlow.x) * sin(float(i) * 4.7) * d * .10; b += c(-uFlow * d + s) * (1. - d / 40.); } gl_FragColor = vec4(a, 0., clamp(b / 6., 0., 1.), 1.); }` }); const f = new THREE.Mesh(tri, this.blur); f.frustumCulled = false; this.post = new THREE.Scene(); this.post.add(f);
   }
   line(g) { const q = new THREE.Mesh(g, this.mat); q.frustumCulled = false; this.lines.add(q); }
-  /** Another piece of the river. */
-  widen(gp) { this.line(this.edge(gp)); this.at = [1e9, 1e9]; }
+  /** Another piece of the river, from edge(). */
+  widen({ g, pts }) { this.line(g); this.pts.push(...pts); this.at = [1e9, 1e9]; }
   edge(gp) {
-    const L = gp.lines('bank'), a = []; for (let i = 0; i < L.n; i++) { const p = L.of(i); for (let k = 2; k < p.length; k += 2) { a.push(p[k - 2], p[k - 1], p[k], p[k + 1]); const n = Math.ceil(Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]) / 60); for (let j = 0; j < n; j++) this.pts.push(p[k - 2] + (p[k] - p[k - 2]) * j / n, p[k - 1] + (p[k + 1] - p[k - 1]) * j / n); } }
-    const g = new THREE.InstancedBufferGeometry(), n = a.length / 4, b = new Float32Array(n * 4); for (let i = 0; i < n; i++) { b[i * 4] = NEAR; b[i * 4 + 1] = 1; b[i * 4 + 2] = 1; } g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n; return g;
+    const L = gp.lines('bank'), a = [], pts = []; for (let i = 0; i < L.n; i++) { const p = L.of(i); for (let k = 2; k < p.length; k += 2) { a.push(p[k - 2], p[k - 1], p[k], p[k + 1]); const n = Math.ceil(Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]) / 60); for (let j = 0; j < n; j++) pts.push(p[k - 2] + (p[k] - p[k - 2]) * j / n, p[k - 1] + (p[k + 1] - p[k - 1]) * j / n); } }
+    const g = new THREE.InstancedBufferGeometry(), n = a.length / 4, b = new Float32Array(n * 4); for (let i = 0; i < n; i++) { b[i * 4] = NEAR; b[i * 4 + 1] = 1; b[i * 4 + 2] = 1; } g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n; return { g, pts };
   }
   near(x, z, r) { const p = this.pts; for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - x) < r && Math.abs(p[i + 1] - z) < r) return true; return false; }
   update(x, z, force) { if (!force && Math.hypot(x - this.at[0], z - this.at[1]) < 60) return; if (!force && !this.near(x, z, 330)) return; this.at = [x, z];

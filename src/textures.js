@@ -101,13 +101,14 @@ async function photographs(T) {
 const TRADES = ['Books', 'Bakery', 'Tailor', 'Flowers', 'Coffee', 'Fishmonger', 'Umbrellas', 'Hatter', 'Chemist', 'Cheese', 'Records', 'Stationers', 'Barber', 'Wine Merchant', 'Greengrocer', 'Antiques', 'Tea Rooms', 'Shoe Repairs', 'Newsagent', 'Butcher', 'Pie & Mash', 'Fish & Chips', 'Ironmonger', 'Opticians', 'Curry House', 'Noodle Bar', 'Sandwiches', 'Dry Cleaners', 'Framing', 'Luggage', 'Prints & Maps', 'Watchmaker', 'Bicycles', 'Theatre Tickets', 'Toys', 'Music', 'Haberdasher', 'Estate Agents', 'Travel', 'Gallery'];
 const SUR = ['Hartley', 'Pemberton', 'Okafor', 'Marlowe', 'Singh', 'Ashdown', 'Kaur', 'Whitlock', 'Rahman', 'Bellamy', 'Dunmore', 'Castell', 'Yilmaz', 'Fenwick', 'Adeyemi', 'Prewett', 'Tolliver', 'Chaudhry', 'Larkin', 'Wren', 'Abbott', 'Mistry', 'Greaves', 'Osei', 'Penrose', 'Quill', 'Rossi', 'Sandhu', 'Thackray', 'Underhill', 'Vane', 'Corrigan', 'Zeller', 'Hargreave', 'Nwosu', 'Ibbotson', 'Jessop', 'Khan', 'Lovelace', 'Malik', 'Norrington', 'Demir', 'Pike', 'Rook'];
 export const SIGN = { cols: 8, rows: 106, shops: 200 };
-export function makeSigns(pubs) {
-  const c = document.createElement('canvas'), k = phone ? .75 : 1; /* iPhones and iPads allow a canvas 16.8 million pixels, older phones 4096 a side */ c.width = 4096 * k; c.height = 5120 * k; const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = '#000'; g.fillRect(0, 0, 4096, 5120); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+/** The names in one piece of the map, and the sheet they are written on: only as many rows as they take. */
+export function makeSigns(names) {
+  const max = SIGN.cols * SIGN.rows - SIGN.shops, pubs = names.slice(0, max), h = Math.ceil((SIGN.shops + pubs.length) / SIGN.cols) * 48, c = document.createElement('canvas'), k = phone ? .75 : 1; /* iPhones and iPads allow a canvas 16.8 million pixels, older phones 4096 a side */ c.width = 4096 * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = '#000'; g.fillRect(0, 0, 4096, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const put = (i, s, f) => { g.font = f; const x = (i % 8) * 512, y = Math.floor(i / 8) * 48; const w = g.measureText(s).width; g.save(); g.translate(x + 256, y + 25); if (w > 480) g.scale(480 / w, 1); g.fillText(s, 0, 0); g.restore(); };
   const F = ['600 37px Georgia, serif', '700 33px "Gill Sans", "Gill Sans Nova", Optima, sans-serif', '500 36px Baskerville, Georgia, serif', '700 31px "Helvetica Neue", Arial, sans-serif', 'italic 600 37px Georgia, serif'];
   for (let i = 0; i < SIGN.shops; i++) { const t = TRADES[i % TRADES.length], s = SUR[Math.floor(hash(i, 51) * SUR.length)], k = hash(i, 52); let n = k < .34 ? `${s} ${t}` : k < .55 ? `${s} & ${SUR[Math.floor(hash(i, 53) * SUR.length)]}` : k < .8 ? t : `${s}’s`; const f = Math.floor(hash(i, 54) * F.length); if (f === 1 || f === 3) n = n.toUpperCase(); put(i, n, F[f]); }
-  const max = SIGN.cols * SIGN.rows - SIGN.shops; pubs.slice(0, max).forEach((p, i) => put(SIGN.shops + i, p, i % 3 ? F[0] : F[2]));
-  const t = lettering(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return t;
+  pubs.forEach((p, i) => put(SIGN.shops + i, p, i % 3 ? F[0] : F[2]));
+  const t = lettering(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return { tex: t, pubs };
 }
 
 // ---- close-up detail for every material in kit.js. One tile of 512: slopes of a fine grain in red and green, slopes of rain beads in blue and alpha

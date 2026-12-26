@@ -110,7 +110,7 @@ function groundLayer(material, tiles) {
 /** beside: another piece of the map, next to one that lies there already. It brings no land beyond the edge of its own. */
 export const buildGround = (...a) => whole(groundSteps(...a));
 export function* groundSteps(pack, T, scene, beside) {
-  const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); group.visible = !beside; scene.add(group);
+  const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); scene.add(group);
   const mats = [
     roadMat(T), paveMat(T),
     groundMat(T.grass, 2, { noise: T.noise, key: 'grass', rough: 1, puddle: '0.', vary: '.6 + .9 * n1.r' }),
@@ -150,7 +150,7 @@ export function* groundSteps(pack, T, scene, beside) {
   layers.forEach((tiles, k) => { if (tiles.length) group.add(groundLayer(mats[k], tiles)); });
   // kerbstones, gathered for blocks of three by three tiles. Paint, ironwork and the rest come later, from src/road/index.js
   const K = pack.lines('kerb'), stones = kerbMat(), kb = new Map(); for (const t of head.tiles) { const k = Math.floor(t[0] / 3) + ',' + Math.floor(t[1] / 3); if (!kb.has(k)) kb.set(k, new Kerbs()); const r = ramps.get(t[0] + ',' + t[1]) || []; for (let i = t[18]; i < t[18] + t[19]; i++) kb.get(k).add(K.of(i), r); yield; }
-  for (const k of kb.values()) { group.add(k.mesh(stones, KERB)); yield; } const put = (S, mat, order = 1) => { if (!S.i.length) return; const m = new THREE.Mesh(S.geo(), mat); m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
+  const kerbs = []; for (const k of kb.values()) { const m = k.mesh(stones, KERB); kerbs.push(m); group.add(m); yield; } const put = (S, mat, order = 1) => { if (!S.i.length) return; const m = new THREE.Mesh(S.geo(), mat); m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
   // water, bridges, embankment
   const raw = (k, y, mat, shadow) => { const v = pack.get(k + '.v'), n = v.length / 2; if (!n) return; const p = new Float32Array(n * 3), nn = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = v[i * 2]; p[i * 3 + 1] = y; p[i * 3 + 2] = v[i * 2 + 1]; nn[i * 3 + 1] = mat.down ? -1 : 1; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(pack.get(k + '.i')), 1)); const m = new THREE.Mesh(g, mat); m.receiveShadow = !!shadow; group.add(m); return m; };
   const water = waterMat(T, true), pond = waterMat(T, false); const riverMesh = raw('river', WATER, water, true); raw('pond', -.45, pond, true);
@@ -165,7 +165,7 @@ export function* groundSteps(pack, T, scene, beside) {
   const rm = put(RS, iron, 0); rm.castShadow = true; raw('rail', 5.45, arch); const top = raw('rail', 6.9, groundMat(T.gravel, 2, { noise: T.noise, key: 'ballast', color: 0x8b8378 }), true); top.castShadow = true;
   // land beyond the edge of the data, under everything
   if (!beside) { const far = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f716c, roughness: 1 })); far.position.y = WATER - 9; group.add(far); }
-  return { group, stones, tiles, cross, V, I, tile: head.tile, bounds: [...head.bounds], areas: [head.area], water, pond, river: riverMesh, keepIn: keeper([head.area]), /** Another piece is there to ride in: the edge goes round both. */ widen(g) { const a = this.bounds, b = g.bounds; for (const i of [0, 1]) { a[i] = Math.min(a[i], b[i]); a[i + 2] = Math.max(a[i + 2], b[i + 2]); } this.areas.push(...g.areas); this.keepIn = keeper(this.areas); }, update(dt) { this.road?.update(dt); } };
+  return { group, stones, kerbs, tiles, cross, V, I, tile: head.tile, bounds: [...head.bounds], areas: [head.area], water, pond, river: riverMesh, keepIn: keeper([head.area]), /** Another piece is there to ride in: the edge goes round both. */ widen(g) { const a = this.bounds, b = g.bounds; for (const i of [0, 1]) { a[i] = Math.min(a[i], b[i]); a[i + 2] = Math.max(a[i + 2], b[i + 2]); } this.areas.push(...g.areas); this.keepIn = keeper(this.areas); }, update(dt) { this.road?.update(dt); } };
 }
 
 /** Plate girders of a railway bridge: stiffeners, flanges and rivets, streaked with rust. uv.x runs along in metres. */

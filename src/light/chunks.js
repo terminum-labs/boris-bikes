@@ -89,9 +89,9 @@ swap('lights_fragment_maps', 'radiance += iblRadiance;', /* glsl */`
 C.lights_fragment_end += `\n#ifdef LIGHT_PARS\n{ float eM = max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)), eS = 1. - min(totalEmissiveRadiance.r, min(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) / max(eM, 1e-4); totalEmissiveRadiance *= 1. + smoothstep(.3, 1., lAir.y) * 2.8 * smoothstep(.03, .5, eM) / (1. + eM * 1.4) * (1. - .9 * smoothstep(.72, .95, eS)); }\n#endif`;
 swap('lights_fragment_maps', 'clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );', 'clearcoatRadiance += mirrored(getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness ), lW, lN, reflect(-geometryViewDir, geometryClearcoatNormal) * mat3(viewMatrix), material.clearcoatRoughness, lV);');
 
-// ---- alpha of solid things carries a note to the finishing pass. Dry: 1 = lit by the sky only, 0 = by sun or lamp only (soft shade must not dirty sunshine). Wet: 1 - how strongly the ground mirrors.
+// ---- alpha of solid things carries a note to the finishing pass. Dry: 1 = lit by the sky only, 0 = by sun or lamp only (soft shade must not dirty sunshine). Wet: 1 - how strongly the ground mirrors. At wetness .3, where the meaning changes, it is 1 everywhere, so nothing jumps while a street dries.
 C.opaque_fragment += /* glsl */`
 #if defined(OPAQUE) && defined(STANDARD) && defined(LIGHT_PARS)
   { const vec3 lum = vec3(.3, .59, .11); float all = dot(outgoingLight, lum) + 1e-4; gl_FragColor.a = clamp(dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, lum) / all, 0., 1.);
-    if (lAir.z > .3) { float f = clamp(dot(material.specularColor, vec3(.333)) * material.dfg.x + material.dfg.y, 0., 1.); gl_FragColor.a = 1. - (lN.y > .85 && lW.y < .6 ? f * (1. - smoothstep(.1, .62, material.roughness) * .55) : 0.); } }
+    if (lAir.z <= .3) gl_FragColor.a = mix(gl_FragColor.a, 1., smoothstep(.15, .3, lAir.z)); else { float f = clamp(dot(material.specularColor, vec3(.333)) * material.dfg.x + material.dfg.y, 0., 1.); gl_FragColor.a = 1. - smoothstep(.3, .45, lAir.z) * (lN.y > .85 && lW.y < .6 ? f * (1. - smoothstep(.1, .62, material.roughness) * .55) : 0.); } }
 #endif`;

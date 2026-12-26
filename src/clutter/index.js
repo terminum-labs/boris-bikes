@@ -34,6 +34,8 @@ export class Clutter {
     list.forEach((q, i) => { q.K = K; q.v = Math.floor((P.same ? hash(Math.floor(q.x / 14) + s, Math.floor(q.z / 14)) : hash(i, s)) * K.n) % K.n; if (P.rare?.[q.v] !== undefined && hash(i, s + 9) > P.rare[q.v]) q.v = (q.v + 1 + Math.floor(hash(i, s + 10) * (K.n - 1))) % K.n; if (P.colors) q.color = P.colors[Math.floor(hash(i, s + 1) * P.colors.length)];
       const g = (a, b) => (hash(i, s + a) + hash(i, s + b) - 1), l = P.up > .01 || Array.isArray(P.up) || P.flat ? 0 : P.maxLean ?? .014; q.lx = g(2, 3) * l; q.lz = g(4, 5) * l; this.grid.add(q, q.x, q.z, q.x, q.z); });
   }
+  /** Takes in what lies about in another piece of the map. */
+  widen(o) { for (const [id, L] of o.lists) this.lists.set(id, [...(this.lists.get(id) || []), ...L]); this.grid.join(o.grid); this.farthest = Math.max(this.farthest, o.farthest); this.dirty = true; }
   /** Takes one kind out again (tools only). */
   drop(id) { const L = this.lists.get(id); if (!L) return; for (const q of L) q.gone = true; this.lists.delete(id); this.dirty = true; }
   async load(pause) {

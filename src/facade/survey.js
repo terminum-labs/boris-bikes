@@ -34,3 +34,7 @@ export class Survey {
   street(e) { return e >= 0 && this.E[e * 8 + 2] ? this.names[this.E[e * 8 + 2] - 1] : ''; }
   rank(e) { return e >= 0 ? this.E[e * 8 + 3] : 9; }
 }
+/** What a wall looks out on, and the buildings to leave out. tall: towers look over their low neighbours. */
+export function surveyed(pack, sp, skip, tall = false) {
+  const [h, mh, lm, mat] = ['h', 'mh', 'lm', 'mat'].map(k => pack.get(k)), survey = new Survey(pack, sp, tall ? h : null); return { survey, twice: survey.hidden(h, mh, i => !skip?.has(i) && !lm[i] && mh[i] < 1 && mat[i] < 6) };
+}

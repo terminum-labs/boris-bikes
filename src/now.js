@@ -1,12 +1,12 @@
 // London's sky as it is at this moment: where the sun really stands, how light it is, the hour on Big Ben, and the weather. The sun is worked out here, so it needs no server; the weather comes from the shared London's server (world/live.mjs), and without one it stays dry. See docs/LIVE.md.
 import * as THREE from 'three';
-import { U, clamp, lerp } from './data.js';
+import { clamp, lerp } from './data.js';
 import { TIMES } from './sky.js'; import { called } from './sound/ben.js';
 
 const LAT = 51.508, LON = -.128, RAD = Math.PI / 180, MIN = 60e3, DAY = 86400e3;
-const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }), hm = t => CLOCK.format(t).slice(0, 5);
-/** The hour in London, wherever the player is: 15.5 is half past three. */
-export const hours = t => { const [h, m, s] = CLOCK.format(t).split(':').map(Number); return h + m / 60 + s / 3600; };
+const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), hm = t => CLOCK.format(t), QUARTER = 900e3; let mark, ahead;
+/** The hour in London, wherever the player is: 15.5 is half past three. Clock faces and bells ask in every frame, so the time zone is looked up only when a new quarter of an hour begins. */
+export const hours = t => { const q = Math.floor(t / QUARTER) * QUARTER; if (q !== mark) { const [h, m] = CLOCK.format(q).split(':'); mark = q; ahead = h * 3600e3 + m * MIN - q; } return (Math.floor(t / 1e3) * 1e3 + ahead) / 3600e3; };
 
 /** Where the sun stands over Trafalgar Square, in degrees: az clockwise from north, el above the horizon. Good to a few hundredths of a degree (the Astronomical Almanac's short formula). */
 export function sun(t) {
@@ -39,22 +39,24 @@ export function light(t) {
 
 /** Keeps the sky in step with London. */
 export class Now {
-  constructor(real, dome, chosen, shared) { Object.assign(this, { real, dome, chosen, shared, off: 0, was: '', at: 0 }); }
+  constructor(real, dome, chosen, shared) { Object.assign(this, { real, dome, chosen, shared, off: 0, was: '', at: 0, seen: null, turnNo: 0 }); }
   get saved() { return this.chosen(); }
   get sky() { return this.dome(); }
   /** The moment. Riding together, it is the server's clock, so that Big Ben strikes for all at once; alone, the player's own, unless that is far out. A test may set .fixed. */
-  get time() { if (this.fixed !== undefined) return this.fixed; const own = Date.now(), T = this.shared?.(); return T === undefined ? own + this.off : own + (Math.round(T * 1e3 - own) | 0); /* the server sends the last 32 bits of its clock; | 0 finds the nearest moment that fits them */ }
+  get time() { if (this.fixed !== undefined) return this.fixed; const own = Date.now() + this.off, T = this.shared?.(); return T === undefined ? own : own + (Math.round(T * 1e3 - own) | 0); /* the server sends the last 32 bits of its clock; | 0 finds the nearest moment that fits them */ }
   get weather() { return this.real.there ? this.real.data?.weather ?? null : null; }
   /** Sets the sky as chosen: each of time and weather is London's, unless this visit asked for another. */
   apply(force) {
-    const S = this.saved, W = S.rain === 'now' ? this.weather : { rain: +S.rain, wet: +S.rain, cloud: +S.rain }, T = S.time === 'now' ? light(this.time) : TIMES[S.time] || TIMES.morning, c = W?.cloud ?? 0, r = W?.rain ?? 0;
-    const see = W?.see && W.see < 6000 ? Math.max(W.see, 120) : 0, grey = S.rain === 'now' ? r ? Math.max(.9, r) : c >= 1 ? .85 : c > .6 ? .4 : c > .3 ? .12 : 0 : r, k = [S.time, T.el.toFixed(3), T.az.toFixed(1), T.night.toFixed(3), grey, r, W?.wet, see].join(); if (k === this.was && !force) return;
-    const go = () => { this.turnNo = (this.turnNo || 0) + 1; this.was = k; this.at = performance.now(); this.set = [T, grey, r]; U.uWind.value = S.rain === 'now' && W?.wind ? clamp(W.wind / 4.5, .5, 2.4) : 1; this.sky.set(S.time === 'now' ? T : S.time, W?.wet ?? 0, { grey, rain: r, see }); }, id = grey > .5 ? 'rain' : T.pic || S.time;
-    if (!this.was || !this.sky.hung || this.sky.id === id || force) return go(); const n = this.turnNo = (this.turnNo || 0) + 1, late = () => n === this.turnNo && go(); this.sky.ready(id).then(late, late); // the next photograph is there before the old one goes
+    const S = this.saved, W = S.rain === 'now' ? this.weather : { rain: S.rain, wet: S.rain, cloud: S.rain }, T = S.time === 'now' ? light(this.time) : TIMES[S.time] || TIMES.morning, [c, r, wet] = [W?.cloud, W?.rain, W?.wet].map(v => clamp(+v || 0, 0, 1)), wind = S.rain === 'now' && W?.wind >= 0 ? clamp(W.wind / 4.5, .5, 2.4) : 1;
+    const see = W?.see > 0 && W.see < 6000 ? Math.max(W.see, 120) : 0, grey = S.rain === 'now' ? r ? Math.max(.9, r) : c >= 1 || see && see < 1000 /* fog, also from a report that says nothing of clouds */ ? .85 : c > .6 ? .4 : c > .3 ? .12 : 0 : r, k = [S.time, T.el.toFixed(3), T.az.toFixed(1), T.night.toFixed(3), grey, r, wet, see, wind].join(), n = ++this.turnNo; /* also when nothing changed: whatever still waits for its photograph is out of date */ if (k === this.was && !force) return;
+    const go = () => { this.was = k; this.at = performance.now(); this.sky.set(S.time === 'now' ? T : S.time, wet, { grey, rain: r, see, wind, soft: !force }); }, id = grey > .5 ? 'rain' : T.pic || S.time, late = () => n === this.turnNo && go();
+    if (!this.was || !this.sky.hung || this.sky.id === id || force) return go(); this.sky.ready(id).then(late, late); // the next photograph is there before the old one goes
   }
   /** Every so often while riding. The sun moves a quarter of a degree in a minute, which nobody sees. */
   tick() {
-    const D = this.real.data; if (D && D !== this.seen) { this.seen = D; if (D.time && Math.abs(D.time - Date.now()) > 5 * MIN) this.off = D.time - Date.now(); else this.off = 0; this.apply(); }
+    if (this.sky.way) return; // one step at a time: it takes five seconds, and from halfway the next would jump
+    const D = this.real.data, t = Date.now(), old = t - (this.looked ?? t - performance.now()); this.looked = t; // old: how long the answer may have lain here unseen, behind the menu or in a hidden tab. That is no fault of the player's clock
+    if (D !== this.seen) { this.seen = D; if (D) { const e = D.time - t; this.off = e > 5 * MIN || e < -5 * MIN - old ? e : 0; } this.apply(); }
     if (this.saved.time === 'now' && performance.now() - this.at > (Math.abs(sun(this.time).el) < 10 ? 60e3 : 150e3)) { this.at = performance.now(); this.apply(); }
   }
   /** For clocks: undefined leaves them as they are. */

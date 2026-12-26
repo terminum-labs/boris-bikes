@@ -19,10 +19,9 @@ function patch(v) {
   return b.done({ h: .1, girth: 0 });
 }
 export class Lawn {
-  constructor(streets, copies) { this.s = streets; this.kinds = [0, 1, 2, 3, 4].map(v => copies(patch(v), [1100, 500, 300, 500, 420][v], 'lawn' + v)); this.last = null; this.rimsets = []; this.more(streets.g); }
-  /** The lawns of one piece of the map. */
-  more(g) { whole(this.steps(g)); }
-  *steps(g) { yield* this.rims(g); this.paint(g); this.last = null; }
+  constructor(streets, copies) { this.s = streets; this.kinds = [0, 1, 2, 3, 4].map(v => copies(patch(v), [1100, 500, 300, 500, 420][v], 'lawn' + v)); this.last = null; this.rimsets = [whole(this.rims(streets.g))]; this.paint(streets.g); }
+  /** The edges of the lawns of another piece of the map, from rims(). */
+  widen(rims) { this.rimsets.push(rims); this.last = null; }
   /** Every outer edge of every lawn, from the shapes themselves: one place for a fringe about each metre. */
   *rims(g) {
     const { tiles, tile: T, V, I } = g, seen = new Map(), A = [], C = 12, cells = new Map();
@@ -30,7 +29,7 @@ export class Lawn {
       const X = i => (V[(vo + i) * 2] - 2000) / 100, Z = i => (V[(vo + i) * 2 + 1] - 2000) / 100, rim = v => v < .06 || v > T - .06, ox = t.tx * T, oz = t.tz * T;
       for (const e of seen.values()) { if (e < 0) continue; const k = e % 3, i = io + e - k, p = I[i + k], q = I[i + (k + 1) % 3], r = I[i + (k + 2) % 3], x = X(p), z = Z(p), x2 = X(q), z2 = Z(q); if ((rim(x) && Math.abs(x - x2) < .05) || (rim(z) && Math.abs(z - z2) < .05)) continue; const L = Math.hypot(x2 - x, z2 - z); if (L < .12) continue; const dx = (x2 - x) / L, dz = (z2 - z) / L; let nx = -dz, nz = dx; if ((X(r) - x) * nx + (Z(r) - z) * nz < 0) { nx = -nx; nz = -nz; } const m = Math.max(1, Math.round(L)), yaw = Math.atan2(-nx, nz); for (let j = 0; j < m; j++) { const u = (j + .5) / m * L; A.push(x + dx * u + ox, z + dz * u + oz, yaw, L / m); } } }
     // sorted by square of 12 m, all in one plain list: there are 400 km of edge
-    const n = A.length / 4, K = new Int32Array(n), P = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { const k = K[i] = (Math.floor(A[i * 4] / C) + 2048) * 4096 + Math.floor(A[i * 4 + 1] / C) + 2048, c = cells.get(k); if (c) c[1]++; else cells.set(k, [0, 1, 0]); } let at = 0; for (const c of cells.values()) { c[0] = at; at += c[1]; } for (let i = 0; i < n; i++) { const c = cells.get(K[i]), q = c[0] + c[2]++; const X = A[i * 4] / C, Z = A[i * 4 + 1] / C; P[q * 4] = (X - Math.floor(X)) * 65535; P[q * 4 + 1] = (Z - Math.floor(Z)) * 65535; P[q * 4 + 2] = ((A[i * 4 + 2] / 6.283185307 + 1) % 1) * 65535; P[q * 4 + 3] = Math.min(65535, A[i * 4 + 3] * 20000); } this.rimsets.push({ cells, edge: P });
+    const n = A.length / 4, K = new Int32Array(n), P = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { if (i % 20000 === 0) yield; const k = K[i] = (Math.floor(A[i * 4] / C) + 2048) * 4096 + Math.floor(A[i * 4 + 1] / C) + 2048, c = cells.get(k); if (c) c[1]++; else cells.set(k, [0, 1, 0]); } let at = 0; for (const c of cells.values()) { c[0] = at; at += c[1]; } for (let i = 0; i < n; i++) { if (i % 20000 === 0) yield; const c = cells.get(K[i]), q = c[0] + c[2]++; const X = A[i * 4] / C, Z = A[i * 4 + 1] / C; P[q * 4] = (X - Math.floor(X)) * 65535; P[q * 4 + 1] = (Z - Math.floor(Z)) * 65535; P[q * 4 + 2] = ((A[i * 4 + 2] / 6.283185307 + 1) % 1) * 65535; P[q * 4 + 3] = Math.min(65535, A[i * 4 + 3] * 20000); } return { cells, edge: P };
   }
   /** The places for a fringe within r metres, nearest first. */
   rim(x, z, r) { const L = [], C = 12; for (const { cells, edge: P } of this.rimsets) for (let i = Math.floor((x - r) / C); i <= (x + r) / C; i++) for (let j = Math.floor((z - r) / C); j <= (z + r) / C; j++) { const c = cells.get((i + 2048) * 4096 + j + 2048); if (c) for (let q = c[0]; q < c[0] + c[1]; q++) { const X = (i + P[q * 4] / 65535) * C, Z = (j + P[q * 4 + 1] / 65535) * C, d = Math.hypot(X - x, Z - z); if (d < r) { const h = hash(q, 5), t = noise(X * .23, 2, Z * .23) * .55 + noise(X * .9, 7, Z * .9) * .45; if (t > .36) L.push({ x: X, z: Z, y: KERB + .012, yaw: P[q * 4 + 2] / 65535 * 6.283185307, sx: P[q * 4 + 3] / 20000, sy: .35 + (t - .36) * 1.9, tint: .3 + noise(X * .3, 4, Z * .3) * .5, phase: h, d }); } } } return L.sort((a, b) => a.d - b.d); }

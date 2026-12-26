@@ -1,11 +1,8 @@
 """The pieces the map is loaded in, and which one a tool is working on: PIECE=east python tools/build_map.py ...
 The centre is there from the start; every other piece is loaded as the rider comes near (src/pieces.js). Boxes are (south, west, north, east)."""
-import os
-AREAS = {
-    'centre': ((51.4930, -0.1560, 51.5240, -0.0680), (51.4795, -0.1850, 51.5035, -0.1555), (51.4795, -0.1850, 51.4935, -0.1225)),   # the first ride area; Chelsea and South Kensington; Pimlico
-    'east': ((51.4930, -0.0680, 51.5240, -0.0050), (51.5240, -0.0870, 51.5400, -0.0400)),   # Whitechapel to Canary Wharf; Shoreditch and Bethnal Green
-}
-PIECE = os.environ.get('PIECE', 'centre'); BOXES = AREAS[PIECE]
+import json, os
+AREAS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/outline.json')))   # centre: the first ride area; Chelsea and South Kensington; Pimlico. east: Whitechapel to Canary Wharf; Shoreditch and Bethnal Green
+PIECE = os.environ.get('PIECE', 'centre'); BOXES = [tuple(b) for b in AREAS[PIECE]]
 S, W, N, E = min(b[0] for b in BOXES), min(b[1] for b in BOXES), max(b[2] for b in BOXES), max(b[3] for b in BOXES)
 
 def load(path):
