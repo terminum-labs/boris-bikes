@@ -49,11 +49,10 @@ export class Folk {
   set(t, cues) {
     for (const a of this.A || []) { const { q, b, g, M } = a, o = { ...q, ...(q.do?.(t) || {}) }; let x, z, yaw, y = a.on, v = 0, ph = 0, roll = 0, pitch = 0, go = 0; const scale = q.scale ?? 1;
       if (q.in) { const c = cues[q.in.cue].it, p = q.in.p, s = Math.sin(c.yaw), k = Math.cos(c.yaw); x = c.x + k * p[0] + s * p[2]; z = c.z + s * p[0] - k * p[2]; y = (c.y || 0) + p[1]; yaw = c.yaw + (q.in.yaw || 0) * RAD; roll = o.roll ?? q.in.roll ?? 0; pitch = o.pitch ?? q.in.pitch ?? 0; } else if (a.r) { const p = a.r.at(t); x = p.x; z = p.z; yaw = p.yaw + (o.turnTo || 0); v = p.v; go = Math.min(1, v / .5); ph = ((p.s / stride(q.pace || 1.35, b.H, a.P.gait) + (q.seed || 0) * .37) % 1 + 1) % 1; } else { [x, z] = q.at; yaw = q.at[2] * RAD + (o.turnTo || 0); }
-      solve(b, { ph, v, go, t: t + 20 + (q.seed || 0) * 3, seed: q.seed ?? a.i + 1, scale, gait: a.P.gait || 1, stoop: q.stoop ?? a.P.stoop ?? 0, sway: q.sway ?? 1, lean: o.lean || 0, look: o.look || 0, nod: o.nod || 0, twist: o.twist || 0, tilt: o.tilt || 0, sip: o.sip || 0, sit: q.sit || 0, L: this.arm(a, 'L', o.L), R: this.arm(a, 'R', o.R) }, M); this.skin(b, M, g);
+      solve(b, { ph, v, go, t: t + 20 + (q.seed || 0) * 3, seed: q.seed ?? a.i + 1, scale, gait: a.P.gait || 1, stoop: q.stoop ?? a.P.stoop ?? 0, sway: q.sway ?? 1, lean: o.lean || 0, look: o.look || 0, nod: o.nod || 0, twist: o.twist || 0, tilt: o.tilt || 0, sip: o.sip || 0, sit: q.sit || 0, L: this.arm(a, 'L', o.L), R: this.arm(a, 'R', o.R) }, M); skin(b, M, g);
       a.G.matrix.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, -yaw, roll, 'YXZ')), new THREE.Vector3(scale, scale, scale)); for (const h of a.held) { const e = h.bone * 12; h.w.matrix.set(M[e], M[e + 1], M[e + 2], M[e + 3], M[e + 4], M[e + 5], M[e + 6], M[e + 7], M[e + 8], M[e + 9], M[e + 10], M[e + 11], 0, 0, 0, 1); const u = o.turn?.[h.h]; if (u) h.w.matrix.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...u))); } a.G.updateMatrixWorld(true);
     }
   }
-  skin(b, M, g) { skin(b, M, g); }
   clear() { for (const a of this.A || []) { this.scene.remove(a.G); a.g.dispose(); } this.A = []; }
 }
 /** Models that only the film needs: a black cab with an empty seat, for a cabbie who leans out. */

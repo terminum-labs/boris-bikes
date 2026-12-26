@@ -138,11 +138,11 @@ const BOUND = { fl: 0, fr: .13, hl: .52, hr: .64 };
 function animate(J, t, s) {
   const v = Math.max(0, s.speed ?? 0), m = ease(v / .6), g = s.gallop ?? 0, hz = strides(v, g), duty = mix(.42, .3, g), reach = Math.min(mix(.15, .19, g), v * duty / hz / 2), ph = frac(s.stride ?? t * hz);
   const bob = m * (.006 * Math.cos(ph * 2 * TAU - 2.6 * duty * Math.PI) - .006) * (1 - g) + (1 - m) * .0015 * Math.sin(t * 2.6) + g * .026 * Math.sin(ph * TAU - .9);
-  J.body.position.set(0, bob, 0); J.body.rotation.x = g * .085 * Math.sin(ph * TAU + .5);
+  J.body.position.set(0, bob, 0); const nose = g * .085 * Math.sin(ph * TAU + .5), cn = Math.cos(nose), sn = Math.sin(nose); J.body.rotation.x = nose;
   for (const [name, L, side, off, idle] of LEGS) {
     const p = frac(ph + mix(off, BOUND[name], g)), front = L === FRONT; let fz, fy = L.F[0];
     if (p < duty) fz = mix(-reach, reach, p / duty); else { const q = (p - duty) / (1 - duty); fz = mix(reach, -reach, ease(q)); fy += m * ((front ? .052 : .044) + g * .03) * Math.sin(Math.PI * q ** .8); }
-    const Fz = L.F[1] + fz + (1 - m) * idle, Fy = fy - bob, max = (L.a + L.b) * .9985; let Py = L.P[0], Pz = L.P[1], dy = Fy - Py, dz = Fz - Pz, d = Math.hypot(dy, dz);
+    const z = L.F[1] + fz + (1 - m) * idle, Fz = z * cn - (fy - bob) * sn, Fy = (fy - bob) * cn + z * sn /* the ground stays level under a body that rocks */, max = (L.a + L.b) * .9985; let Py = L.P[0], Pz = L.P[1], dy = Fy - Py, dz = Fz - Pz, d = Math.hypot(dy, dz);
     if (d > max) { const u = (d - max) / d; Py += dy * u; Pz += dz * u; dy = Fy - Py; dz = Fz - Pz; d = max; }     // the shoulder gives a little at full stretch
     const o = J[name], lo = J[name + '2']; o.position.set(side * L.x, Py, Pz); const th = ang(dy, dz), yaw = -side * .075 * m;                       // paws close to one line
     if (lo) { const a = Math.acos(Math.min(1, Math.max(-1, (L.a * L.a + d * d - L.b * L.b) / (2 * L.a * d)))), A = th + a, ky = -Math.cos(A) * L.a, kz = -Math.sin(A) * L.a, B = ang(dy - ky, dz - kz); o.rotation.set(A - L.t1, 0, yaw); lo.rotation.set(B - L.t2 - (A - L.t1), 0, 0); }

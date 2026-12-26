@@ -1,9 +1,9 @@
 <div id="land">
 <header class="hero">
   <div class="film">
-    <picture><source media="(max-width: 560px)" srcset="./landing/ride-westminster-s.webp"><img class="still" src="./landing/ride-westminster.webp" alt="A woman in a blue coat rides a hire bike over Westminster Bridge, with Big Ben and the Houses of Parliament behind her" width="1600" height="900" fetchpriority="high"></picture>
+    <picture><source media="(max-width: 560px)" srcset="./landing/ride-westminster-s.webp"><img class="still" loading="lazy" src="./landing/ride-westminster.webp" alt="A woman in a blue coat rides a hire bike over Westminster Bridge, with Big Ben and the Houses of Parliament behind her" width="1600" height="900" fetchpriority="high"></picture>
     <video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video><video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-    <div class="bus" aria-hidden="true"><img src="./landing/bus.webp" alt="" width="2398" height="1132"><span>Hosted by Terminum AI</span></div>
+    <div class="bus" aria-hidden="true"><img loading="lazy" src="./landing/bus.webp" alt="" width="2398" height="1132"><span>Hosted by Terminum AI</span></div>
   </div>
   <a class="badge" href="<!--HOST-->" target="_blank" rel="noopener"><!--LOGO--><span>Hosted by <b>Terminum AI</b></span></a>
   <button type="button" class="hold" hidden>Pause</button>
@@ -23,7 +23,7 @@
       <ol class="stops"><!--STOPS--></ol>
       <p class="km" aria-hidden="true"><b>0.0</b> km</p>
       <div class="pick"><h2>Pick a dock. Start there.</h2><p>Every dot is a real docking station, where the city put it.</p>
-        <div class="find"><label for="dock">Find a dock</label><input id="dock" list="docks" placeholder="Soho Square, Waterloo Station…" autocomplete="off"><datalist id="docks"></datalist><button type="button" class="ride">Start here</button></div></div>
+        <form class="find"><label for="dock">Find a dock</label><input id="dock" list="docks" placeholder="Soho Square, Waterloo Station…" autocomplete="off"><datalist id="docks"></datalist><button class="ride">Start here</button></form></div>
       <output class="tag" hidden></output>
     </div>
   </section>

@@ -1,6 +1,6 @@
 # The launch film
 
-A 64.8 second film shot inside the real game. Rosie takes a hire bike from its dock, and we ride London with her from midday to night. Everything is written down as data and drawn frame by frame, so the same files always give the same film.
+A 64.8 second film shot inside the real game. Rosie takes a hire bike from its dock, and we ride London with her from midday to night. Everything is written down as data and drawn frame by frame, so the same files give the same film: only raindrops, and passers-by after another shot on the same page, may differ.
 
 ## Make it again
 
@@ -18,7 +18,7 @@ Finished shots are kept in `work/film/final` (or `preview`). If the job stops, r
 | `look name "x,y,z>x,y,z@35" --time gold` | try a camera anywhere |
 | `python3 tools/score.py` | music and city sound: `work/film/score.wav`, spectrogram in `score.png` |
 
-In a browser, `?film` plays the film, `?film=soho` one shot, `?film&standin` uses the old rider instead of Rosie. No film code is loaded without `?film`, and the soundtrack stays out of `public/`.
+In a browser, `?film` plays the film, `?film=soho` one shot, `?film&standin` uses the old rider instead of Rosie. No film code is loaded without `?film` (but for 1 KB in `src/people/pose.js`: how somebody sits on a bike), and the soundtrack stays out of `public/`. `node tools/test.mjs film` checks the riders and the player.
 
 ## A shot
 
@@ -40,6 +40,11 @@ In a browser, `?film` plays the film, `?film=soho` one shot, `?film&standin` use
 - `src/film.js` stages a shot and draws it. `src/film/track.js`: curves and roads. `camera.js`: the lens. `look.js`: hours and the print. `lead.js`: Rosie. `town.js`: a settled, detailed town. `actors.js`: extras.
 - The game steps at exactly 1/60 s. Camera, Rosie and extras are plain functions of time, and traffic is read between two steps, so each final frame is the average of 12 moments with the shutter open for half the frame. The same 12 pictures give smooth edges and a real lens blur.
 - `Star` in `lead.js` is the only place that knows `src/hero.js`.
+- A shot does not depend on when it is filmed: no clock in it shows London's own hour, `?film` never asks for live roads or weather, and `Town.reset` winds back what ran on while the game was loading.
+
+## The riders of the landing page
+
+`src/film/riders.js` has six more shots (`r-soho` ...) and pictures of six places (`s-soho` ...), made by `tools/riders.mjs` and shown in a browser by name: `?film=r-soho`. They are not part of the launch film. `lead.who` puts one of the crowd on the bike (`src/film/cyclist.js`): `who` and `pal` from `src/people/cast.js`, `seed` for a manner of their own, `tall` for legs that do not reach the pedals, `hem` to take up a coat too long to pedal in. `lead.gear` is how fast they pedal, `snug` below 1 starts shadows right at the tyres, and `halo` is the red glow round lamps. After changing a rider, a place or the pose, film them again.
 - `tools/score.py` reads the cut, so music and street sound follow when a shot changes length. Every shot opens a bar, so any whole number of beats works. Voices: put a recording at `work/film/voices/<id>.wav`; the ids and lines are in `VOICES` there.
 
 ## Extras with a part, and the film stock

@@ -21,7 +21,7 @@ Every lit material takes part without being changed. three.js builds all its lit
 
 ## Knobs
 - `TIMES` in `src/sky.js`, one line per hour: `si` sun, `amb` skylight, `exp` exposure, `fog` haze; `look`: `con` contrast (slope of the curve; 1.8 is a phone, 1.5 is soft), `sat` colour, `cool` blue in shade, `warm` in light, `bloom` glow, `key` how bright the eye wants the street.
-- `L` in `chunks.js`: shared uniforms. `lQ` = soft sun (3 high, 1 plain), far shadows, building mirrors, bounce strength. Rain scales the sun and sky in `Sky.set`.
+- `L` in `chunks.js`: shared uniforms. `lQ` = soft sun (3 high, 1 plain), far shadows, building mirrors, bounce strength. Cloud and rain scale the sun and sky in `Sky.set`; from `VEIL` on there is no sun.
 - Lamp brightness, colour and reach: `lampLight` in `town.js`.
 - Quality: high = all; medium = plain shadow edges, no contact shadows, the rest on; low = no corner shade, mirrors, far shadows, eye or edge smoothing.
 
