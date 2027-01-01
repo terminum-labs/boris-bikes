@@ -1,0 +1,161 @@
+/* The football's own screens. Near black, deep violet, #a58bff, cold steel. Light = solid, dark = outlined, everywhere, so the sides never depend on colour.
+   What moves on a moment (call-outs, goal, replay, picture change) comes further down. */
+.fb, .fb-input { --near: #0d0c14; --deep: #1b1830; --mid: #33305a; --violet: #a58bff; --steel: #4b4a5e; --grey: #b9b6c9; --white: #f4f2fb; --narrow: 'Archivo Narrow', 'Arial Narrow', sans-serif;
+  --l: max(20px, env(safe-area-inset-left)); --r: max(20px, env(safe-area-inset-right)); --t: max(20px, env(safe-area-inset-top)); --b: max(20px, env(safe-area-inset-bottom)); --quick: cubic-bezier(.2, .8, .2, 1);
+  position: absolute; inset: 0; overflow: clip; pointer-events: none; color: var(--white) }
+.fb button, .fb-input button { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.fb h2, .fb h3, .fb p, .fb dl, .fb dd, .fb ul { margin: 0; padding: 0; list-style: none }
+
+/* ---- in play */
+.fb-hud { isolation: isolate }
+.fb-hud > * { position: absolute }
+.fb:is([data-screen=setup], [data-screen=over]) .fb-hud { display: none }
+.fb-score { left: var(--l); top: var(--t); display: flex; align-items: stretch; height: 42px; font: 700 19px/42px var(--narrow); transform-origin: 0 0 }
+.fb-teams { position: relative; display: flex; background: var(--near) }
+.fb-side { display: flex; align-items: center; gap: 9px; padding: 0 13px; color: var(--grey) } .fb-side.you { color: var(--white) }
+.fb-side i { width: 12px; height: 20px; flex: none } .fb-side[data-team='0'] i { background: var(--white) } .fb-side[data-team='1'] i { box-shadow: inset 0 0 0 2.5px var(--violet) }
+.fb-score b { position: relative; min-width: 36px; text-align: center; font-size: 25px; background: var(--mid); font-variant-numeric: tabular-nums } .fb-score b + b { border-left: 1px solid var(--near) } .fb-score b > span { position: relative; z-index: 1; display: block } .fb-score b > i { position: absolute; inset: 0; font-style: normal; opacity: 0 }
+.fb-clock { transform-origin: 0 50% } .fb-score time { display: block; transform-origin: 0 50%; min-width: 66px; padding: 0 12px; text-align: center; font-size: 21px; font-variant-numeric: tabular-nums; background: var(--deep) } .fb-score time.late { background: var(--violet); color: var(--near) } .fb-score time.golden { background: var(--white); color: var(--near); font-size: 17px }
+.fb-heat { position: absolute; left: 0; right: 0; top: 100%; height: 6px; background: var(--steel); transform-origin: 50% 0 } .fb-heat::after { content: ''; position: absolute; left: calc(50% - 1.5px); top: 0; width: 3px; height: 9px; background: var(--white) } .fb-heat i { position: absolute; top: 0; bottom: 0; width: 50%; transform: scaleX(0) } .fb-heat i:first-child { right: 50%; background: var(--white); transform-origin: 100% 50% } .fb-heat i:last-child { left: 50%; background: var(--violet); transform-origin: 0 50% }
+.fb-man { left: var(--l); bottom: var(--b); width: 230px; background: var(--near); padding: 9px 13px 12px } .fb-man p { display: flex; gap: 10px; align-items: baseline; font: 700 22px/1.15 var(--narrow) } .fb-man em { font-style: normal; color: var(--violet); font-variant-numeric: tabular-nums } .fb-man strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fb-stamina { position: relative; height: 7px; margin-top: 7px; background: var(--steel) } .fb-stamina > * { position: absolute; inset: 0; background: var(--white); transform-origin: 0 50% } .fb-stamina u { background: var(--violet) } .fb-man.tired .fb-stamina i { background: #ffb21e; animation: fb-tired .42s steps(2, jump-none) infinite } @keyframes fb-tired { from { opacity: 1 } to { opacity: .45 } }
+.fb-radar { left: 50%; bottom: var(--b); width: 156px; height: 108px; margin-left: -78px; background: #0d0c14e6 }
+.fb[data-screen=replay] :is(.fb-man, .fb-radar), .fb[data-screen=pause] :is(.fb-radar, .fb-man) { display: none }
+
+/* ---- thumbs */
+.fb-touch { position: absolute; inset: 0; display: none; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none }
+[data-fb=play][data-fb-kind=touch] > .fb-input > .fb-touch { display: block }
+/* nothing to press while a goal is enjoyed or the match is over; they come back with the line-up */
+.fb-btns { transition: opacity .16s; animation: fb-thumbs .2s } @keyframes fb-thumbs { from { opacity: 0 } } [data-fb-rest] > .fb-input > .fb-touch > * { opacity: 0 }
+.fb-pausebtn { position: absolute; right: var(--r); top: var(--t); width: 48px; height: 48px; display: none; place-items: center; background: var(--near) !important; pointer-events: auto } .fb-pausebtn svg { width: 22px; fill: currentColor } [data-fb=play] > .fb-input > .fb-pausebtn, [data-fb=replay] > .fb-input > .fb-pausebtn { display: grid }
+.fb-stick { position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; border: 2px solid #f4f2fbb0; background: #0d0c1466; opacity: 0; will-change: transform } .fb-stick.on { opacity: 1 } .fb-stick i { position: absolute; left: 29px; top: 29px; width: 54px; height: 54px; border-radius: 50%; background: var(--white); will-change: transform }
+.fb-btns { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 236px; height: 226px }
+.fb-btn { position: absolute; display: grid; place-items: center; border-radius: 50%; width: var(--s); height: var(--s); right: calc(var(--x) - var(--s) / 2); bottom: calc(var(--y) - var(--s) / 2); font: 700 16px/1 var(--narrow) } .fb-btn > * { grid-area: 1 / 1 } .fb-btn > span { position: relative } .fb-btn > :is(i, u) { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--grey) } .fb-btn > i { background: #0d0c14cc } .fb-btn > u { border: 5px solid var(--white); opacity: 0 }
+.fb-btn.on { color: var(--near) } .fb-btn.on > i { background: var(--white); border-color: var(--white) }
+.fb-shoot { --s: 82px; --x: 45px; --y: 98px; font-size: 19px } .fb-pass { --s: 70px; --x: 118px; --y: 38px; font-size: 18px } .fb-through { --s: 66px; --x: 128px; --y: 122px } .fb-trick { --s: 58px; --x: 72px; --y: 184px } .fb-sprint { --s: 62px; --x: 203px; --y: 66px }
+[data-ball=yes] .fb-shoot:not(.on) { color: var(--near) } [data-ball=yes] .fb-shoot:not(.on) > i { background: var(--violet); border-color: var(--violet) } [data-ball=no] .fb-trick { display: none } .fb-trick.ready:not(.on) { color: var(--near) } .fb-trick.ready:not(.on) > i { background: var(--white); border-color: var(--violet) }
+
+/* ---- screens with buttons */
+.fb-screen { position: absolute; inset: 0; display: none; place-items: center; padding: var(--t) var(--r) var(--b) var(--l); background: #0d0c14b8; pointer-events: auto }
+.fb[data-screen=setup] .fb-setup, .fb[data-screen=pause] .fb-pause, .fb[data-screen=over] .fb-over { display: grid }
+.fb-panel { background: var(--near); width: min(900px, 100%); max-height: 100%; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; padding: 28px 32px 32px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 22px 44px }
+.fb-panel header { grid-column: 1 / -1 } .fb h2 { font: 700 46px/1 var(--narrow); letter-spacing: -.01em } .fb header p { margin-top: 6px; color: var(--grey); font-size: 17px } .fb h3 { font: 700 19px/1.2 var(--narrow); margin-bottom: 10px }
+.fb-kits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 22px } .fb-screen button { background: var(--deep); color: var(--white); min-height: 48px; font-weight: 600; font-size: 17px; border: 2px solid transparent }
+.fb-screen button:hover { background: var(--mid) } .fb-screen button:is(.cur, :focus-visible) { outline: 3px solid var(--white); outline-offset: 3px } [data-fb-kind=touch] .fb-screen button.cur { outline: 0 }
+.fb-kits button { padding: 16px 10px 10px; display: grid; justify-items: center; gap: 8px } .fb-kits svg { width: min(100%, 146px); display: block } .fb-kits span { font: 700 21px/1.2 var(--narrow) }
+.fb-screen [aria-checked=true] { background: var(--mid); border-color: var(--violet) } .fb-screen .fb-levels [aria-checked=true] { background: var(--violet); color: var(--near) }
+.fb-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 24px }
+.fb-go { display: flex; gap: 12px } .fb-go button { flex: 1 0 auto; white-space: nowrap; padding: 0 16px; min-height: 54px }
+.fb-controls > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 33px; border-bottom: 1px solid #2a2839 } .fb-controls dt { color: var(--grey); font-size: 16px } .fb-controls dd { display: flex; align-items: center; gap: 4px; white-space: nowrap }
+.fb kbd { font: 700 13px/1 var(--narrow); min-width: 24px; text-align: center; padding: 5px 7px; background: var(--white); color: var(--near); border-radius: 3px } .fb-face { width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; background: var(--white); color: var(--near); font: 700 15px/1 var(--narrow) } .fb-face svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2 }
+.fb-says > div { display: block; padding: 7px 0 } .fb-says dt { color: var(--white); font-weight: 600 } .fb-says dd { color: var(--grey); white-space: normal; font-size: 15px }
+.fb-small { color: var(--grey); font-size: 15px } .fb-how .fb-small { margin-top: 12px } .fb-pause .fb-small { margin-top: 14px } .fb-pause .fb-go { flex-direction: column } .fb-pause .fb-go button { flex: none }
+
+/* ---- another rider */
+.fb-who { grid-template-columns: 1fr 1fr } .fb-rider { display: none; margin-bottom: 24px } .fb-setup.rider .fb-rider { display: grid; gap: 12px } .fb-setup.rider .fb-alone { display: none } .fb-rider p { font-size: 17px; line-height: 1.35; min-height: 2.7em; color: var(--white) }
+.fb-setup.waiting :is(.fb-who, .fb-kits) { opacity: .4; pointer-events: none } .fb-setup.waiting .fb-rider p::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 10px; background: var(--violet); animation: fb-look 1.1s ease-in-out infinite alternate } @keyframes fb-look { to { opacity: .25; transform: scale(.7) } }
+.fb-rematch { text-align: center } .fb-rematch:empty { display: none } .fb-side > span { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .fb-team b { display: block; overflow-wrap: anywhere }
+.fb-note { position: absolute; left: 50%; top: calc(var(--t) + 56px); transform: translate(-50%, -8px); opacity: 0; max-width: calc(100% - var(--l) - var(--r)); padding: 9px 16px 10px; background: var(--near); color: var(--white); font: 600 17px/1.25 var(--narrow); text-align: center; transition: opacity .18s, transform .18s } .fb-note.on { opacity: 1; transform: translate(-50%, 0) } .fb[data-screen=setup] .fb-note, .fb[data-screen=over] .fb-note { display: none }
+
+/* ---- full time */
+.fb-over .fb-panel { width: min(640px, 100%); grid-template-columns: 1fr; gap: 18px } .fb-over h2 { justify-self: center; font-size: 60px; font-style: italic; padding: 2px 20px 6px; background: var(--steel); transform: rotate(-3deg) } .fb-over header { display: grid } .fb-over[data-won=true] h2 { background: var(--violet); color: var(--near) }
+.fb-final { display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; align-items: start } .fb-team { padding-top: 14px; color: var(--grey) } .fb-team:first-child { text-align: right } .fb-team b { font: 700 24px/1.2 var(--narrow) } .fb-team.you b { color: var(--violet) } .fb-team li { font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums }
+.fb-result { font: 700 84px/.95 var(--narrow) !important; font-variant-numeric: tabular-nums; white-space: nowrap } .fb-result :is(span, i) { display: inline-block; font-style: normal } .fb-result i { margin: 0 .16em }
+.fb-over table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums } .fb-over td { width: 60px; font: 700 21px/1 var(--narrow) } .fb-over td:last-child { text-align: right } .fb-over th { font-weight: 500; font-size: 15px; color: var(--grey); padding: 6px 0 } .fb-over th span { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px } .fb-over th i { height: 7px; background: var(--steel); transform-origin: 0 50% } .fb-over th i:first-child { transform-origin: 100% 50% } .fb-over th i.more:first-child { background: var(--white) } .fb-over th i.more:last-child { background: var(--violet) }
+.fb-record { display: flex; justify-content: center; gap: 12px 44px; padding: 14px 0 2px !important; border-top: 1px solid #2a2839 } .fb-record div { display: flex; gap: 10px; align-items: baseline } .fb-new { align-self: center; background: var(--white); color: var(--near); font: italic 700 17px/1 var(--narrow); padding: 5px 9px 6px; transform: rotate(-5deg) } .fb-new[hidden] { display: none } .fb-record dt { color: var(--grey) } .fb-record dd { font: 700 22px/1 var(--narrow) }
+
+/* ---- phones */
+[data-fb-kind=touch] .fb-radar { left: auto; bottom: auto; right: calc(var(--r) + 58px); top: var(--t); width: 124px; height: 86px } [data-fb-kind=touch] .fb-man { left: 50%; width: 190px; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px 11px 9px } [data-fb-kind=touch] .fb-man p { font-size: 18px }
+@media (max-width: 640px) {
+  .fb-side > span { max-width: 4.6em } .fb-rider { margin-bottom: 16px } .fb-note { top: calc(var(--t) + 156px); font-size: 15px }
+  .fb, .fb-input { --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(12px, env(safe-area-inset-top)); --b: max(12px, env(safe-area-inset-bottom)) }
+  .fb-score { height: 38px; font-size: 16px; line-height: 38px } .fb-side { padding: 0 9px; gap: 7px } .fb-score b { min-width: 30px; font-size: 22px } .fb-score time { min-width: 54px; padding: 0 8px; font-size: 18px } .fb-score time.golden { font-size: 15px }
+  [data-fb-kind=touch] .fb-radar { right: var(--r); top: calc(var(--t) + 58px) } [data-fb-kind=touch] .fb-man { left: var(--l); transform: none; top: calc(var(--t) + 48px); bottom: auto; width: 172px }
+  .fb-panel { grid-template-columns: 1fr; padding: 20px 18px; gap: 16px } .fb h2 { font-size: 36px } .fb header p { font-size: 16px; margin-top: 4px } .fb-kits { margin-bottom: 16px } .fb-kits svg { width: 104px } .fb-levels { margin-bottom: 16px } .fb-result { font-size: 62px !important } .fb-final { gap: 12px } .fb-go button { padding: 0 8px }
+}
+@media (max-height: 480px) {
+  .fb-rider { margin-bottom: 12px } .fb-setup.rider .fb-rider { gap: 8px } .fb-rider p { font-size: 15px }
+  .fb, .fb-input { --t: max(12px, env(safe-area-inset-top)); --b: max(10px, env(safe-area-inset-bottom)) }
+  .fb-panel { padding: 14px 20px 16px; gap: 10px 32px } .fb h2 { font-size: 28px } .fb-setup header { display: flex; align-items: baseline; gap: 14px } .fb header p { font-size: 15px; margin: 0 } .fb h3 { font-size: 16px; margin-bottom: 6px }
+  .fb-kits { margin-bottom: 10px } .fb-kits button { padding: 8px 10px; display: flex; align-items: center; justify-content: center; gap: 12px } .fb-kits svg { width: 66px } .fb-levels { margin-bottom: 12px } .fb-go button { min-height: 48px } .fb-says > div { padding: 4px 0 } .fb-says dt { font-size: 15px } .fb-says dd { font-size: 14px; line-height: 1.25 }
+  .fb-over .fb-panel { width: min(780px, 100%); grid-template-columns: 1fr 1fr; align-items: center } .fb-over :is(header, .fb-go) { grid-column: 1 / -1 } .fb-over header { grid-row: 1 } .fb-over .fb-final { grid-column: 1; grid-row: 2 } .fb-over table { grid-column: 2; grid-row: 2 / span 2 } .fb-over .fb-record { grid-column: 1; grid-row: 3; gap: 20px; padding-top: 8px !important } .fb-result { font-size: 58px !important } .fb-team b { font-size: 20px } .fb-team { padding-top: 6px } .fb-over th { padding: 3px 0 }
+}
+/* The game's own badge would sit under the score: beside it where there is room, and on a phone it returns with the menus */
+.infootball:not([data-fb=setup], [data-fb=over]) .host { left: 376px }
+@media (max-width: 700px) { .infootball:not([data-fb=setup], [data-fb=over]) .host { visibility: hidden } }
+/* What moves on a moment. Everything here rests out of sight; the scripts beside this file move it with transform and opacity only. */
+.fb-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.fb-edge { inset: 0 } .fb-edge i { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #0d0c1400 48%, #0d0c14 104%); opacity: 0 }
+
+/* Lettering: a hard near-black outline with a violet side to it, and a flat white face over the top */
+.fb-ink { position: relative; display: inline-block; font: italic 700 1em/.86 var(--narrow); letter-spacing: -.035em; white-space: pre; color: var(--near); -webkit-text-stroke: .13em var(--near); paint-order: stroke fill; text-shadow: .02em .025em 0 var(--mid), .035em .045em 0 var(--mid), .05em .065em 0 var(--mid), .065em .085em 0 var(--mid) }
+.fb-ink::after { content: attr(data-t); position: absolute; left: 0; top: 0; -webkit-text-stroke: 0; text-shadow: none; color: #fff }
+
+/* ---- call-outs */
+.fb-call { --size: min(10.5vw, 17vh); left: 0; right: 0; top: 11%; height: calc(var(--size) * 1.35); font-size: var(--size) }
+.fb-call-at { position: absolute; inset: 0; display: grid; grid-template: 100% / 100%; place-items: center } .fb-call-at > * { grid-area: 1 / 1 }
+.fb-word { display: grid; justify-items: center; opacity: 0 } .fb-word > span { display: flex } .fb-lead { font-size: .42em; justify-self: start; margin: 0 0 .02em -.3em; z-index: 1 } .fb-lead[data-t=''] { display: none }
+.fb-call.middle { --size: min(7.6vw, 12vh) }
+.fb-slash { width: 210vw; height: calc(var(--size) * .5); margin-top: calc(var(--size) * .3); background: var(--violet); transform: translateX(-300vw) } .fb-slash.thin { height: calc(var(--size) * .07); margin-top: calc(var(--size) * 1.02); background: var(--white) }
+.fb-dash { width: 34vw; height: calc(var(--size) * .3); background: var(--white); opacity: 0 } .fb-echo { opacity: 0 }
+.fb-shout { opacity: 0; font: italic 700 clamp(24px, 2.7vw, 36px)/1 var(--narrow); letter-spacing: -.01em; color: var(--white); background: var(--near); border-left: 10px solid var(--violet); padding: .28em .8em .34em .6em } .fb-shout span { display: block; transform: skewX(6deg) }
+.fb-call.cold .fb-ink { text-shadow: none } .fb-call.cold .fb-ink::after { color: var(--grey) } .fb-call.cold .fb-shout { color: var(--grey); border-color: var(--steel) }
+
+/* ---- passes in a row */
+.fb-streak { left: var(--l); top: calc(var(--t) + 60px); transform-origin: 0 0 } .fb-streak > * { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px 2px 12px; background: var(--violet); color: var(--near); font: 700 17px/1 var(--narrow); white-space: nowrap; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); transform-origin: 0 50%; opacity: 0 }
+.fb-streak b { display: block; min-width: 20px; text-align: center; font: italic 700 32px/1 var(--narrow); font-variant-numeric: tabular-nums } .fb-streak .whole.on { opacity: 1 }
+.fb-streak .bit:nth-child(2) { clip-path: polygon(0 0, 52% 0, 40% 38%, 55% 60%, 44% 100%, 0 100%) } .fb-streak .bit:nth-child(3) { clip-path: polygon(52% 0, 100% 0, calc(100% - 10px) 100%, 44% 100%, 55% 60%, 40% 38%) }
+
+/* ---- your player */
+.fb-power { left: 50%; bottom: 25%; width: 100px; height: 15px; margin-left: -50px; visibility: hidden } .fb-power.on, .fb-power.ghost { visibility: visible } .fb-power.at { left: 0; top: 10px; bottom: auto } .fb-power > div { position: relative; height: 100%; padding: 2px; background: var(--near); outline: 1.5px solid var(--grey); transform-origin: 50% 0 }
+.fb-power i { display: block; height: 100%; background: var(--violet); transform-origin: 0 50% } .fb-power u { position: absolute; top: -5px; bottom: -5px; border: solid var(--white); border-width: 0 2.5px; display: none } .fb-power.shot u { display: block } .fb-power.best i { background: var(--white) } .fb-power.best > div { outline-color: var(--white) } .fb-power.ghost > div { opacity: 0 }
+.fb-marker { left: -11px; top: -22px; visibility: hidden } .fb-marker.on { visibility: visible } .fb-marker i { display: block; width: 22px; height: 16px; background: var(--near); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: 50% 100% } .fb-marker.beat i { width: 34px; height: 25px; margin-left: -6px; margin-top: -9px } .fb-marker.beat i::after { width: 34px; height: 25px; background: var(--violet) } .fb-marker i::after { content: ''; display: block; width: 22px; height: 16px; background: var(--white); clip-path: polygon(17% 12%, 83% 12%, 50% 82%) }
+
+/* ---- line-up */
+.fb-lineup { z-index: 0; left: 0; right: 0; top: 15%; display: grid; gap: 6px; overflow: hidden } .fb-lineup > div { display: flex; align-items: center; justify-content: center; gap: 0 clamp(10px, 2.6vw, 34px); height: 50px; font: 700 clamp(14px, 1.8vw, 22px)/1 var(--narrow); white-space: nowrap; background: var(--near); color: var(--white); opacity: 0 } .fb-lineup > [data-team='0'] { background: var(--white); color: var(--near) } .fb-lineup > [data-team='1'] { box-shadow: inset 0 -4px 0 var(--violet) }
+.fb-lineup b { font: italic 700 1.7em/1 var(--narrow) } .fb-lineup em { font-style: italic; color: #6f58c9 } .fb-lineup [data-team='1'] em { color: var(--violet) }
+
+/* ---- goal. --gs, --gx, --gy: how the four letters grow from where they end up. --up: which way the echoes of a great goal go */
+.fb-goal { --up: -1; --gs: 2.5; --gx: 1vw; --gy: 10vh; inset: 0; overflow: hidden; visibility: hidden } .fb-goal.on { visibility: visible }
+.fb-rush i { position: absolute; top: -5%; left: 0; width: 9vw; height: 110%; background: var(--violet); transform: translateX(-150vw) } .fb-rush i:nth-child(2) { width: 3vw; background: var(--white) } .fb-rush i:nth-child(3) { width: 16vw; background: var(--mid) } .fb-rush i:nth-child(4) { width: 2vw; background: var(--steel) } .fb-rush i:nth-child(5) { width: 6vw; background: var(--near) }
+.fb-goalrow { position: absolute; left: 0; bottom: 17%; display: flex; align-items: center; gap: 26px; padding: 14px 58px 16px max(34px, env(safe-area-inset-left)); color: var(--near) }
+.fb-goalplate { position: absolute; inset: 0 0 0 -60px; background: var(--violet); border-right: 14px solid var(--white); transform: skewX(-18deg) }
+.fb-goalword { position: relative; font-size: clamp(76px, 10.5vw, 134px); transform-origin: 0 100% } .fb-goalword > b { display: flex } .fb-goalword > b .fb-ink { transform-origin: 50% 100% }
+.fb-rows { position: absolute; left: 0; bottom: 0 } .fb-rows i { position: absolute; left: 0; bottom: 0; opacity: 0; color: transparent; -webkit-text-stroke: .02em var(--white); text-shadow: none } .fb-rows i::after { content: none }
+.fb-goalsays { position: relative; white-space: nowrap } .fb-goalsays strong { display: block; font: italic 700 clamp(30px, 4vw, 52px)/1 var(--narrow); letter-spacing: -.02em } .fb-goalsays p { display: flex; gap: 14px; margin-top: 6px !important; font: 700 clamp(18px, 1.9vw, 24px)/1.15 var(--narrow) } .fb-goalsays em { font-style: normal } .fb-goalsays span:empty { display: none } .fb-goalsays span { background: var(--near); color: var(--white); padding: 0 9px }
+.fb-tally { position: relative; display: none; gap: 9px } .fb-goal.hattrick .fb-tally { display: flex } .fb-tally i { width: 20px; height: 84px; background: var(--near); transform: skewX(-18deg) }
+.fb-goal.golden .fb-goalplate { background: var(--white); border-color: var(--violet) } .fb-goal.late .fb-goalplate { background: var(--white); border-color: var(--near) }
+.fb-against { position: absolute; left: 0; bottom: 21%; display: flex; align-items: baseline; gap: 18px; padding: 12px 30px 14px max(34px, env(safe-area-inset-left)) !important; background: var(--near); color: var(--grey); font: 700 21px/1 var(--narrow); opacity: 0 } .fb-against b { font-size: 46px; letter-spacing: -.02em } .fb-goal:not(.theirs) .fb-against, .fb-goal.theirs .fb-goalrow { display: none }
+
+/* ---- replay */
+.fb-replay { inset: 0; display: none; overflow: hidden } .fb[data-screen=replay] .fb-replay { display: block }
+.fb-strip { position: absolute; left: 0; right: 0; height: 14px; bottom: 0; background: var(--near); animation: fb-strip-up .3s var(--quick) both } .fb-strip:first-child { top: 0; bottom: auto; animation-name: fb-strip-down } .fb-strip i { position: absolute; top: 0; bottom: 0; left: -120px; right: -120px; background: repeating-linear-gradient(90deg, var(--violet) 0 24px, transparent 24px 60px); transform: skewX(-30deg); animation: fb-strip .9s linear infinite } .fb-strip:last-of-type i { animation-direction: reverse }
+@keyframes fb-strip { from { transform: translateX(0) skewX(-30deg) } to { transform: translateX(60px) skewX(-30deg) } } @keyframes fb-strip-up { from { transform: translateY(100%) } } @keyframes fb-strip-down { from { transform: translateY(-100%) } }
+.fb-replay p { position: absolute; left: var(--l); top: calc(var(--t) + 58px); display: flex; font: 700 18px/1 var(--narrow); animation: fb-label .34s var(--quick) both } .fb-replay b { font: italic 700 30px/1 var(--narrow); padding: 5px 16px 8px; background: var(--white); color: var(--near) } @keyframes fb-label { from { opacity: 0; transform: translateX(-120%) skewX(-40deg) } 60% { opacity: 1; transform: translateX(10px) skewX(10deg) } }
+.fb-replay span { display: flex; align-items: center; gap: 3px; padding: 0 14px 2px 12px; background: var(--violet); color: var(--near); transform-origin: 0 50%; transform: scaleX(0); opacity: 0; transition: transform .16s var(--quick), opacity .1s } .fb-replay.slow span { transform: none; opacity: 1 } .fb-replay span i { width: 5px; height: 16px; background: var(--near); transform: skewX(-18deg); animation: fb-slow 1.1s linear infinite } .fb-replay span i:nth-child(2) { animation-delay: .18s } .fb-replay span i:nth-child(3) { animation-delay: .36s; margin-right: 7px } @keyframes fb-slow { 0%, 70%, 100% { opacity: .3 } 20%, 40% { opacity: 1 } }
+.fb[data-screen=replay] :is(.fb-power, .fb-marker, .fb-streak, .fb-call, .fb-goal, .fb-edge, .fb-lineup), .fb[data-screen=pause] :is(.fb-power, .fb-marker, .fb-streak, .fb-call, .fb-goal, .fb-lineup) { display: none }
+
+/* ---- change of picture. left is set in wipe.js */
+.fb[data-screen=pause] .fb-wipe { display: none }
+.fb-wipe { position: absolute; inset: 0; z-index: 9; overflow: hidden; visibility: hidden; display: grid; place-items: center } .fb-wipe i { position: absolute; top: -1px; bottom: -1px; width: calc((100vw + 80vh) / 9 + 2px) } .fb-wipe .fb-near { background: var(--near) } .fb-wipe .fb-deep { background: var(--deep) } .fb-wipe .fb-mid { background: var(--mid) } .fb-wipe .fb-steel { background: var(--steel) } .fb-wipe .fb-violet { background: var(--violet) } .fb-wipe img { position: relative; width: min(56vw, 88vh, 520px); height: auto }
+
+/* ---- the three panels: they snap in row by row, answer what is picked, and the main button goes down like a key */
+.fb-panel { animation: fb-panel .34s cubic-bezier(.2, 1.3, .4, 1) both } @keyframes fb-panel { from { opacity: 0; transform: translateY(50px) rotate(-1.6deg) scale(.95) } }
+.fb-panel :is(header, h3, .fb-kits > *, .fb-levels > *, .fb-go > *, .fb-controls > div), .fb-over .fb-record > div { animation: fb-row .32s cubic-bezier(.2, 1.4, .4, 1) backwards } @keyframes fb-row { from { opacity: 0; transform: translateX(-46px) skewX(-24deg) } }
+.fb-panel h3 { animation-delay: .06s } .fb-kits > * { animation-delay: .1s } .fb-kits > * + * { animation-delay: .16s } .fb-choose h3 ~ h3 { animation-delay: .2s } .fb-levels > * { animation-delay: .22s } .fb-levels > :nth-child(2) { animation-delay: .26s } .fb-levels > :nth-child(3) { animation-delay: .3s } .fb-go > * { animation-delay: .34s } .fb-go > * + * { animation-delay: .4s }
+.fb-controls > div { animation-delay: calc(.1s + var(--n, 0) * .028s) }
+.fb-over .fb-go > *, .fb-over .fb-record > div { animation-delay: .5s } .fb-over header { animation: none }
+.fb-screen button { transition: background-color .12s, transform .18s cubic-bezier(.2, 1.9, .4, 1) } .fb-screen button.cur { transform: scale(1.025) } .fb-screen button:active { transform: scale(.94); transition-duration: .04s } .fb-kits svg { transition: transform .22s cubic-bezier(.2, 1.9, .4, 1) } .fb-kits [aria-checked=true] svg { transform: scale(1.06) } .fb-kits [aria-checked=false] svg { transform: scale(.9) }
+.fb-screen .fb-go .main { flex: 1.5 0 auto; padding: 0; background: #6553ad; color: var(--near); font: 700 22px/1 var(--narrow); border: 0; display: grid; transform: none } .fb-screen .fb-go .main span { display: grid; place-items: center; padding: 0 16px; background: var(--violet); transform: translateY(-6px); transition: transform .16s cubic-bezier(.2, 1.9, .4, 1) } .fb-screen .fb-go .main:hover span { background: #bba7ff } .fb-screen .fb-go .main:active span { transform: none; transition-duration: .03s }
+.fb-screen.fb-setup.leaving { display: grid; pointer-events: none; animation: fb-clear .42s linear both } .leaving .fb-panel { overflow: hidden; animation: fb-off .42s both } @keyframes fb-clear { 35% { background-color: #0d0c14b8 } to { background-color: #0d0c1400 } } @keyframes fb-off { 25% { transform: scale(1.03); animation-timing-function: cubic-bezier(.6, 0, 1, .6) } to { transform: translateY(120vh) rotate(5deg) } }
+
+/* ---- phones */
+[data-fb-kind=touch] .fb-lineup { top: 27% }
+@media (max-width: 640px) {
+  .fb-call { --size: 21vw; top: calc(var(--t) + 150px) } .fb-call.middle { --size: 14vw } .fb-streak { top: calc(var(--t) + 104px) } .fb-streak > * { height: 34px } .fb-streak b { font-size: 28px } .fb-lineup > div { flex-wrap: wrap; align-content: center; height: 62px; gap: 2px 12px; font-size: 15px } .fb-lineup b { width: 100%; text-align: center }
+  .fb-goal { --up: 1; --gs: 1.62; --gx: 0px; --gy: 0px } .fb-goalrow { bottom: auto; top: calc(var(--t) + 156px); padding: 12px 34px 14px 14px; gap: 16px } .fb-goalword { font-size: 88px; transform-origin: 0 0 } .fb-goalsays strong { font-size: 25px } .fb-goalsays p { flex-direction: column; gap: 3px; font-size: 17px } .fb-goalsays span { justify-self: start; width: max-content } .fb-goalplate { border-right-width: 8px } .fb-tally { position: absolute; left: 14px; top: calc(100% + 8px) } .fb-tally i { width: 13px; height: 34px } .fb-against { bottom: auto; top: calc(var(--t) + 156px); padding-left: 14px !important } .fb-replay p { top: calc(var(--t) + 56px) } .fb-over h2 { font-size: 46px !important }
+}
+@media (max-height: 480px) { .fb-call { --size: 58px; top: 74px } .fb-call.middle { --size: 44px } .fb-streak { top: calc(var(--t) + 56px) } .fb-goal { --gs: 1.55; --gy: 0px } .fb-goalrow { bottom: 22%; padding-block: 8px 10px; gap: 18px } .fb-goalword { font-size: 78px } .fb-lineup { top: 27% } .fb-lineup > div { height: 40px } .fb-over h2 { font-size: 34px !important } }
+@media (prefers-reduced-motion: reduce) { .fb *, .fb-input * { animation: none !important; transition: none !important } .fb-setup.leaving { display: none !important } }
+/* News for riders waits until you are back on the bike */
+.infootball :is(.toast, .hint) { display: none }

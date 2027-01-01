@@ -9,6 +9,8 @@ import { WebSocketServer } from 'ws';
 import { SIZE, HEAD, EACH, head, read, tidy, VOICE, PEOPLE, isPeople, MOST_PEOPLE, TOP, LINE, LOOK, FALL, goodFall, SAFE, IT, PLAYS } from './wire.mjs';
 import { knock, spare, Tag, ARRIVE } from './tag.mjs';
 import { Live } from './live.mjs'; import { Tube } from './tube.mjs';
+import { Football } from './football.mjs';
+import { FOOTBALL } from '../src/polystation/football/net/wire.js';
 
 const { PORT = 8080 } = process.env, MOST = +process.env.MAX_RIDERS || 300, SITE = process.env.SITE ? path.resolve(process.env.SITE) : '';
 const FROM = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean); // empty: only pages from this same address
@@ -29,7 +31,7 @@ const codeOf = key => createHash('sha256').update('rider ' + key).digest('base64
 /** Lets go of what crowd() holds back for a rider. Everything but the pedestrians goes out at once, and takes them along. */
 const loose = r => { if (r.kept) { r.kept = 0; r.line.uncork(); } };
 const say = (r, m) => { if (r.ws.readyState === 1) { r.ws.send(JSON.stringify(m)); loose(r); } };
-const tag = new Tag(say);
+const tag = new Tag(say), football = new Football(say, () => riders);
 /** What the server itself knows about a rider and puts into the first byte of their place. */
 const marks = (r, now) => (r.calm || now < r.safe ? SAFE : 0) | (r.round?.it === r ? IT : 0) | (r.round ? PLAYS : 0);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -52,9 +54,9 @@ function hello(r, m) {
   if (r.code || typeof m.key !== 'string' || !/^[\w-]{16,64}$/.test(m.key)) return r.ws.close(1008, 'bad hello');
   const code = codeOf(m.key), old = byCode.get(code); if (!old && byCode.size >= MOST) return full(r.ws); r.code = code; r.people = !!m.people; r.name = nameIn(m.name); r.coat = Number.isInteger(m.coat) && m.coat >= 0 && m.coat < COATS ? m.coat : 0;
   r.safe = Date.now() + ARRIVE;
-  if (old) { for (const k of ['id', 'at', 'raw', 'seen', 'rang', 'ears', 'calm', 'safe', 'rest', 'struck', 'hitBy', 'hitAt', 'since']) r[k] = old[k]; r.eyes = old.eyes; for (const o of r.eyes) { o.met.delete(old); o.met.add(r); if (old.name !== r.name) say(o, { t: 'name', id: r.id, name: r.name }); } leave(old); old.ws.close(4001, 'riding elsewhere'); } byCode.set(code, r); // the same rider on a new line: the others notice nothing
+  if (old) { for (const k of ['id', 'at', 'raw', 'seen', 'rang', 'ears', 'calm', 'safe', 'rest', 'struck', 'hitBy', 'hitAt', 'since']) r[k] = old[k]; r.eyes = old.eyes; for (const o of r.eyes) { o.met.delete(old); o.met.add(r); if (old.name !== r.name) say(o, { t: 'name', id: r.id, name: r.name }); } football.swap(old, r); leave(old); old.ws.close(4001, 'riding elsewhere'); } byCode.set(code, r); // the same rider on a new line: the others notice nothing
   const friend = typeof m.with === 'string' && m.with ? byCode.get(m.with) : undefined, there = friend && friend !== r && friend.at;
-  say(r, { t: 'welcome', id: r.id, code: r.code, online: active.length, at: there ? place(there) : company(), friend: m.with ? !!there : undefined }); if (old) tag.swap(old, r);
+  say(r, { t: 'welcome', id: r.id, code: r.code, online: active.length, at: there ? place(there) : company(), friend: m.with ? !!there : undefined }); if (old) tag.swap(old, r); football.hello(r);
 }
 
 /** Passes a voice on to those close by who want to hear any. Nothing of it is kept. Whoever is off the street (at a dock, say) is not drawn for the others, who could neither see nor mute them: they do not talk or listen either. */
@@ -83,10 +85,10 @@ function fall(r, m, now) {
   const q = { t: 'fall', by: r.id }; for (const k of FALL) q[k] = m[k]; for (const o of r.eyes) if (o.people) say(o, q);
 }
 
-function leave(r) { if (r.gone) return; r.gone = true; loose(r); riders.delete(r); for (const o of r.met) o.eyes.delete(r); for (const o of riders) o.voices.delete(r); if (byCode.get(r.code) === r) byCode.delete(r.code); }
+function leave(r) { if (r.gone) return; r.gone = true; loose(r); football.drop(r); riders.delete(r); for (const o of r.met) o.eyes.delete(r); for (const o of riders) o.voices.delete(r); if (byCode.get(r.code) === r) byCode.delete(r.code); }
 
 function heard(r, data, binary) {
-  const now = Date.now(); r.room = Math.min(60, r.room + (now - r.last) * .045); r.last = now; if (r.room < 1) return r.ws.close(1008, 'too much'); r.room--; // 45 messages a second for long; the game sends 10, 5 about pedestrians, and 17 more while its rider talks
+  const now = Date.now(); if (binary && data[0] === FOOTBALL && r.code) return football.bytes(r, data, now); /* counts for itself */ r.room = Math.min(60, r.room + (now - r.last) * .045); r.last = now; if (r.room < 1) return r.ws.close(1008, 'too much'); r.room--; // 45 messages a second for long; the game sends 10, 5 about pedestrians, and 17 more while its rider talks
   if (binary) {
     if (data[0] === VOICE) return data.length > SAID ? r.ws.close(1008, 'bad voice') : speak(r, data, now); if (data[0] === PEOPLE && r.code) return crowd(r, data, now);
     if (!r.code || data.length !== SIZE) return r.ws.close(1008, 'bad place'); const q = read(new DataView(data.buffer, data.byteOffset, SIZE), 0);
@@ -101,6 +103,7 @@ function heard(r, data, binary) {
   if (m.t === 'map' && now - (r.asked || 0) > 900 && r.ws.bufferedAmount - r.kept < 32768) { r.asked = now; r.ws.send(map(now)); loose(r); }
   if (m.t === 'name' && now - (r.named || 0) > 250) { r.named = now; r.name = nameIn(m.name); for (const o of r.eyes) say(o, { t: 'name', id: r.id, name: r.name }); }
   if (m.t === 'fall') fall(r, m, now);
+  if (m.t === 'pitch') football.hear(r, m, now);
   if (m.t === 'calm') r.calm = !!m.on;
   if (m.t === 'knock' && r.at) { const o = knock(r, m, now, say); if (o) tag.knocked(r, o, now); }
   if ((m.t === 'bell' || m.t === 'sorry') && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of r.eyes) say(o, { t: m.t, id: r.id }); }

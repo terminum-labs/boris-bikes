@@ -1,6 +1,7 @@
 // The other people riding through London right now. Sends where you are to the server in world/, and draws whoever is near. Without a server (see README.md) the game is played alone and none of this runs.
 import * as THREE from 'three';
 import { write, unpack, tidy, SIZE, VOICE, PEOPLE, unpackPeople } from '../world/wire.mjs';
+import { FOOTBALL } from './polystation/football/net/wire.js';
 import { angleTo, clamp, damp, lerp } from './data.js';
 import { Fleet } from './world.js';
 import { Voice } from './voice.js';
@@ -41,11 +42,11 @@ export class Together {
     ws.onmessage = e => { if (this.next === ws && typeof e.data === 'string') { const o = this.ws; this.ws = ws; this.next = null; for (const r of this.near.values()) r.old = true; setTimeout(() => { for (const r of this.near.values()) if (r.old) { this.forget(r.id); } }, 1500); o?.close(); } if (this.ws === ws) typeof e.data === 'string' ? this.hear(JSON.parse(e.data)) : this.take(e.data); };
     ws.onclose = e => { if (this.next === ws) { this.next = null; if (this.ws?.readyState > 1) { this.drop(); this.open(); } else this.turn = setTimeout(() => this.open(true), 10000); return; } if (this.ws !== ws || e.code === 4001 && this.next) return; this.drop(); this.met(null); if (e.code === 4001) { this.elsewhere = true; this.voice.close(); return; } if (e.code === 4003 && document.hidden) { this.asleep = true; return; } /* nobody has looked at this tab for minutes: the place is for somebody else until they do */ this.full = e.code === 4002; this.again = setTimeout(() => this.open(), e.code === 4002 ? 60000 : Math.min(20000, 400 * 2 ** this.tries++) * (.7 + Math.random() * .6)); };
   }
-  take(b) { const k = new Uint8Array(b, 0, 1)[0]; if (k === VOICE) this.voice.hear(b); else if (k === PEOPLE) this.shared?.hear(unpackPeople(b)); else this.see(unpack(b)); }
+  take(b) { const k = new Uint8Array(b, 0, 1)[0]; if (k === VOICE) this.voice.hear(b); else if (k === FOOTBALL) this.pitch?.kicks(b); else if (k === PEOPLE) this.shared?.hear(unpackPeople(b)); else this.see(unpack(b)); }
   send(m) { if (this.ws?.readyState === 1 && this.code && this.ws.bufferedAmount < 32768) this.ws.send(m); }
   /** Seconds on the server's clock, the same for everybody; undefined until it is known. */
   get time() { return this.clock === undefined ? undefined : (performance.now() - this.clock) / 1000; }
-  drop() { clearTimeout(this.turn); this.ws = null; this.online = 0; this.code = ''; this.all = []; this.clock = undefined; this.safe = this.it = this.plays = false; this.round = null; for (const id of [...this.near.keys()]) this.forget(id); }
+  drop() { this.pitch?.line(false); clearTimeout(this.turn); this.ws = null; this.online = 0; this.code = ''; this.all = []; this.clock = undefined; this.safe = this.it = this.plays = false; this.round = null; for (const id of [...this.near.keys()]) this.forget(id); }
   forget(id) { const r = this.near.get(id); if (!r) return; r.tag?.remove(); if (r.fell) this.upright(r); this.near.delete(id); }
   /** Ride alone, or with the others again. */
   alone(yes) { this.ui.saved.alone = !!yes; this.elsewhere = this.asleep = false; if (yes) this.voice.close(); else this.voice.wake(); clearTimeout(this.again); const { ws, next } = this; this.next = null; next?.close(); this.drop(); ws?.close(); this.tries = 0; this.open(); }
@@ -55,7 +56,8 @@ export class Together {
   get news() { return this.elsewhere ? 'You are riding in another window.' : this.code ? this.online > 1 ? `${this.online} riding now` : 'Nobody else is riding just now' : this.full ? 'London is full. Trying again soon' : this.tries > 2 ? 'Cannot reach the others. Trying again' : 'Looking for the others'; }
 
   hear(m) {
-    if (m.t === 'welcome') { this.tries = 0; this.full = false; this.id = m.id; this.code = m.code; this.ears(); this.asked = 0; this.calm = undefined; this.online = Math.max(1, m.online); clearTimeout(this.turn); this.turn = setTimeout(() => this.open(true), this.lasts || 200000 + Math.random() * 40000); if (this.with) this.friend = m.friend; this.with = ''; this.met(m.at); }
+    if (m.t === 'welcome') { this.tries = 0; this.full = false; this.id = m.id; this.code = m.code; this.ears(); this.asked = 0; this.calm = undefined; this.online = Math.max(1, m.online); clearTimeout(this.turn); this.turn = setTimeout(() => this.open(true), this.lasts || 200000 + Math.random() * 40000); if (this.with) this.friend = m.friend; this.with = ''; this.met(m.at); this.pitch?.line(true); }
+    if (m.t === 'pitch') this.pitch?.told(m);
     if (m.t === 'meet' && this.near.has(m.id)) { const r = this.near.get(m.id); r.old = false; r.name = nameOf(m.name); if (r.tag) r.tag.textContent = r.name; }
     else if (m.t === 'meet') { this.near.get(m.id)?.tag?.remove(); this.near.set(m.id, { id: m.id, name: nameOf(m.name), color: COATS[m.coat] ?? COATS[0], S: [], x: 0, y: 0, z: 0, yaw: 0, roll: 0, v: 0, gone: true, state: { roll: 0, crank: 0, speed: 0 }, look: Math.random() * .25 }); }
     if (m.t === 'name') { const r = this.near.get(m.id); if (r) { r.name = nameOf(m.name); if (r.tag) r.tag.textContent = r.name; } }

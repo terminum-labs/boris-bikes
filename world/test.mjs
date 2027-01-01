@@ -50,6 +50,9 @@ const tests = {
     const L = []; for (let i = 0; i < 8; i++) L.push(keep(await rider(), i, 0)); const [a, b] = L; await till(() => a.met.size === 7 && b.met.size === 7, 'everybody'); let parted = 0; a.w.on('message', (d, bin) => { if (!bin && JSON.parse(d).t === 'part') parted++; });
     const b2 = await rider({ key: b.key }); assert.equal(b2.hi.id, b.hi.id); await till(() => b.closed === 4001 && b2.met.size === 7, 'the change'); clearInterval(b.beat); keep(b2, 1, 0); await wait(300); assert.equal(parted, 0); assert(a.last.list.some(q => q.id === b.hi.id)); assert.equal((await rider()).closed, 4002); for (const r of [...L, b2]) { clearInterval(r.beat); r.w.close(); } await wait(200);
   },
+  async 'whoever sends far too much is sent away'() {
+    const calm = keep(await rider(), 0, 0), loud = await rider(); for (let i = 0; i < 200; i++) loud.w.send('{"t":"map"}'); await till(() => loud.closed === 1008, 'the end of it'); assert.equal(calm.closed, undefined); clearInterval(calm.beat); calm.w.close(); await wait(200);
+  },
   async 'a voice reaches those nearby who listen, and nobody else'() {
     const [a, near, deaf, far] = [keep(await rider(), 0, 0), keep(await rider(), 20, 0), keep(await rider(), 5, 0), keep(await rider(), 60, 0)], say = JSON.stringify({ t: 'ears', on: true }); for (const r of [near, far]) r.w.send(say); await till(() => a.met.size === 3 && near.met.size === 3, 'meeting');
     const f = [Uint8Array.of(1, 2, 3), new Uint8Array(100).fill(7)]; a.w.send(packVoice(f)); await wait(200); assert.equal(near.said, undefined, 'whoever does not listen cannot talk either'); a.w.send(say); a.w.send(packVoice(f)); await till(() => near.said, 'the voice'); assert.equal(near.said[0].id, a.hi.id); assert.deepEqual(near.said[0].frames.map(q => [...q]), f.map(q => [...q])); await wait(150); assert.equal(deaf.said, undefined); assert.equal(far.said, undefined); assert.equal(a.said, undefined);

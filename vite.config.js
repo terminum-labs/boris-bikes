@@ -36,8 +36,8 @@ function start(out, data) {
   const zipped = f => writeFileSync(f + '.gz', gzipSync(readFileSync(f), { level: 9 })); for (const f of readdirSync(`${out}/assets`)) if (/\.(js|css)$/.test(f) && f !== app + '.js') zipped(`${out}/assets/${f}`); // the rest of the code: world/server.mjs sends these copies to browsers that take them
   writeFileSync(page, landing(h.replace(tag, ''), out, SITE).replace('</body>', () => `<script>${START(app, data)}</script>\n</body>`)); zipped(page);
 }
-/** Vite lists the packages it finds in the code, with their licences. These come without a package.json of their own: a decoder that three.js brings along (people/crowd.js), and the typefaces. */
-const CARRIED = { 'meshoptimizer (meshopt_decoder.module.js in three)': 'node_modules/meshoptimizer/LICENSE.md', 'Cabin': 'src/fonts/cabin-licence.txt', 'Archivo Narrow': 'src/fonts/archivo-narrow-licence.txt' };
+/** Vite lists the packages it finds in the code, with their licences. These come without a package.json of their own: a decoder that three.js brings along (people/crowd.js), the typefaces, and what the football started from. */
+const CARRIED = { 'meshoptimizer (meshopt_decoder.module.js in three)': 'node_modules/meshoptimizer/LICENSE.md', 'Cabin': 'src/fonts/cabin-licence.txt', 'Archivo Narrow': 'src/fonts/archivo-narrow-licence.txt', 'Pocket Pitch and Garuda Street Cup': 'src/polystation/football/code-licence.txt', 'Google Research Football': 'src/polystation/football/movements-licence.txt' };
 function freshData() {
   let name, out; const swap = code => code.includes('./data/') ? { code: code.replaceAll('./data/', `./${name}/`), map: null } : null;
   return { name: 'fresh-data', apply: 'build', configResolved(c) { out = c.build.outDir; name = DATA(); }, renderChunk: swap,

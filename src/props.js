@@ -1,7 +1,7 @@
 import { fromBase64, rest } from './net.js';
 // Everything that stands on the pavement: phone boxes, lamps, stalls, pubs, trees, and the hire docks.
 import * as THREE from 'three';
-import { U, hash, project } from './data.js';
+import { U, hash, project } from './data.js'; import { DOOR, meta as PUB } from './models/dog_and_duck.js';
 import { Greenery } from './green/index.js';
 import { Grid, greenGroup, lightState } from './streets.js';
 import { KERB } from './ground.js';
@@ -49,6 +49,7 @@ const lean = (id, L) => { const [a, bad = 0] = LEAN[id] || []; if (a) L.forEach(
 
 const LAMP = new THREE.Color(0xffc67e), EYE = new THREE.Vector3(), COL = new THREE.Color();
 
+const DUCK = project(...PUB.at), STEP = [DUCK[0] + DOOR.x + DOOR.out[0] * 1.3, DUCK[1] + DOOR.z + DOOR.out[1] * 1.3]; // the pub you can go into: nothing may stand on its doorstep
 export class Props {
   /** main: the Props of the centre, when this is another piece of the map (src/pieces.js), and world one of its own. What belongs to crowds that are there already is noted in joins, for widen(). */
   constructor(pack, scene, T, streets, world, extras, main, id = '') {
@@ -114,11 +115,11 @@ export class Props {
   async build(say, baked) {
     const { K, w, s: S } = this, L = baked ? Props.unpack(baked) : await this.furnish(this.layout()), at = (x, z, yaw, o = {}) => ({ x, y: KERB, z, yaw, state: {}, ...o }), add = async (id, list, o, r) => { if (!list.length) return null; if (r) for (const q of list) S.post(q.x, q.z, r); const f = await w.add(id, list, o); await say?.(); return f; }; this.L = L; await say?.(); openLists(this, L); if (this.main) { this.lampGrid = gridOf(K.lamp); this.sigGrid = gridOf(K.signal); } await say?.();
     const bare = this.bare = cleared(this.id), keep = l => l.filter(o => !bare(o.x, o.z)); for (const k of ['lamp', 'tree']) for (const o of K[k]) o.bare = bare(o.x, o.z); /* nor any light or shade of theirs; they keep their number, which decides the colour */ this.whole = { ...L, things: { ...L.things } }; /* as it was, for whoever counts through it */ for (const k in L) if (Array.isArray(L[k]) && !['docks', 'rows', 'plaque'].includes(k)) L[k] = keep(L[k]); for (const k in L.things) L.things[k] = keep(L.things[k]); // nothing on the steps of a landmark
-    for (const [id, [o, r]] of Object.entries(STREET)) { lean(id, L[id] || []); weather(await add(id, L[id] || [], o, r)); }
+    for (const [id, [o, r]] of Object.entries(STREET)) { const l = id === 'pub_front' ? (L[id] || []).filter(q => Math.hypot(q.x - DUCK[0], q.z - DUCK[1]) > 9) : L[id] || []; /* the Dog and Duck has a front and signs of its own */ lean(id, l); weather(await add(id, l, o, r)); }
     this.clutter = new Clutter(this.scene);
     const posts = [], bikes = [], kio = []; K.dock.forEach((d, k) => { const q = L.docks[k], fx = Math.sin(q.yaw), fz = -Math.cos(q.yaw); d.road = S.nearest(d.x, d.z, 40); d.slots = q.slots.map(([x, z], i) => { const p = at(x, z, q.yaw, { state: { light: 0 } }), b = at(x - fx * .82, z - fz * .82, q.yaw, { gone: hash(d.id, i) > .7 }); posts.push(p); bikes.push(b); return { p, b }; }); const n = d.slots.length; if (!d.slots.some(q => q.b.gone)) d.slots[n >> 1].b.gone = true; if (n > 1 && d.slots.every(q => q.b.gone)) d.slots[0].b.gone = false; if (q.sign) kio.push(at(...q.sign, q.yaw + Math.PI)); this.docks.push(d); });
     weather(this.dockPosts = await add('dock_point', posts, { near: 26, far: 190, maxNear: 60, maxFar: 700, farShadow: false })); this.dockBikes = await add('boris_bike', bikes, { near: 13, far: 190, maxNear: 26, maxFar: 420 }); await add('dock_terminal', kio, { near: 40, far: 300 }, .3);
-    this.green = await new Greenery(this).build(say, this.main && say); this.parking = new Parking(S, this.scene, this.T); this.parking.lay(L.rows); await this.parking.build(f => this.still(f)); await say?.(); if (this.main) for (const [id, l] of Object.entries(L.things)) { await this.thing(id, l, say); await say(); } else await Promise.all(Object.entries(L.things).map(([id, l]) => this.thing(id, l))); for (const f of this.stills || []) if (CAT[f.id]?.meta.place) weather(f);
+    this.green = await new Greenery(this).build(say, this.main && say); this.parking = new Parking(S, this.scene, this.T); this.parking.lay(L.rows); await this.parking.build(f => this.still(f)); await say?.(); if (this.main) for (const [id, l] of Object.entries(L.things)) { await this.thing(id, l, say); await say(); } else await Promise.all(Object.entries(L.things).map(([id, l]) => this.thing(id, l.filter(q => Math.hypot(q.x - STEP[0], q.z - STEP[1]) > 1.9)))); for (const f of this.stills || []) if (CAT[f.id]?.meta.place) weather(f);
     this.clutter.add('notice', notices(L.street_lamp)); if (!this.main) await this.clutter.load(() => { say?.(); return rest(); });
   }
   async still(f) { const there = this.main?.stills.find(q => q.id === f.id); if (there) return this.join(there, f.list); f = await f.load(); if (f) { this.w.fleets.push(f); (this.stills ??= []).push(f); } return f; }

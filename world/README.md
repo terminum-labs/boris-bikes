@@ -14,6 +14,16 @@ Voices are off until a rider turns them on. They pass through the server as they
 
 Nothing is stored: no accounts, no addresses, no log of who rode where. When a rider leaves, the server forgets them. Riders can type a name of up to 20 letters and digits, which everybody sees; it is not checked for rude words. Until then the game makes one up. The city map shows everybody in London by name.
 
+## Five-a-side
+
+Two riders can play each other at the pitch by Blackfriars (`football.mjs`, `src/polystation/football/net/`). Whoever wants a game waits, and everybody riding is told; the next who wants one plays them. Each has a whole side.
+
+**The server plays the match itself**, 60 steps a second, with the game's own rules. Only buttons travel: 5 bytes a step from each player, 10 back to both. Each game works out the same match from them, to the last bit, because the rules use no sums that browsers do differently (`sim/exact.js`). So that nobody waits for the line, a game runs a little ahead with its own buttons and corrects itself when the other did something else. Goals and whistles wait for the server's word. With every message comes a fingerprint of the match; if a game finds that its own differs, it asks for the whole match again.
+
+Whoever sends nothing for 1.5 seconds has the computer play for them until they are back. After 45 seconds, or when they leave, their place is given up and the other plays the match out against the computer. Nothing of a match is kept.
+
+`node --test tools/football/online.test.mjs` plays whole matches over pretend lines, good and poor. `tools/football/online.mjs` plays one in two real browsers.
+
 ## Run it
 
 `npm install && npm run together` in the main folder builds the game and serves it with the shared London on http://localhost:8080. Other computers on the same network can open it at that computer's address.
@@ -35,6 +45,7 @@ It logs when it opens and closes, and once a minute at most that London is full 
 | `MAX_RIDERS` | 300 unless set (70 in the `Dockerfile`, because some hosts pass on only 80 requests at a time, and each rider holds one). More are turned away and ride alone |
 | `IDLE` | 180 unless set: seconds after which a rider who sends no place, such as a tab left in the background, makes room for somebody else. The game comes back when somebody looks at that tab |
 | `HASTE` | 1 unless set. For the tests: makes the pauses and rounds of tag that many times shorter |
+| `FOOTBALL_SECONDS` | 180 unless set: how long a match lasts. For the tests |
 | `ORIGINS` | Addresses whose pages may connect, separated by commas. Unless set, only pages from the server's own address |
 
 There is no limit for each address. Behind a proxy every line comes from the proxy, `X-Forwarded-For` can be forged unless you know how many proxies add to it, and a school shares one address: a wrong limit would lock out real riders. If somebody takes all the places, limit them at the proxy, which knows who they are. Connections that say nothing hold a place too, for 10 to 15 seconds; a stricter rule for them would not help, as saying hello costs nothing.
@@ -71,6 +82,11 @@ Places are binary (`wire.mjs`); the rest is JSON. A place also says whether the 
 | server | `knock` `{by, id, vx, vz, nx, nz}` | it counts: `id` comes off. Sent to the two of them |
 | server | `miss` `{id}` | it does not count |
 | server | `tag` `{it, name, left, n}` | who is it, seconds to go, how many play. `it: 0` ends it, with `lost` (whose number) if time ran out or `alone` if nobody was left |
+| game | `pitch` `{do, side}` | `wait` for somebody to play, `stop` waiting or leave the match, play `again`, or ask for the `whole` match |
+| server | `pitch` `{wait, name, side}` | who is waiting; `wait: 0` is nobody |
+| server | `pitch` `{go: {side, seed, seconds, names, back}, whole}` | a match begins, or with `back` one goes on for somebody whose line was down |
+| server | `pitch` `{whole}`, `{gone}`, `{again}` | the match as it stands; the other has left; the other wants to play again |
+| both | football (binary, first byte 252) | buttons, see `src/polystation/football/net/wire.js` |
 | both | `bell`, `sorry` | rung or said, and heard by those nearby |
 
 A rider can still send false places if they set out to. They could turn up in odd spots, and could knock over riders close to where they claim to be, though no faster than twice a second and never somebody who is left alone. In the same way they could send false pedestrians near themselves, or knock over people within 70 m.
